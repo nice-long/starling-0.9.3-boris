@@ -121,7 +121,7 @@ impl ClientGame<'_> {
             player.into_iter().chain(mobs).chain(dropped)
         })
     }
-    /// The nearest MAX sources, without building an intermediate list or owning item names.
+    /// The nearest MAX sources, filtering by distance before item luminance lookups.
     pub(in crate::game::client_side) fn gather_dynamic_lights(
         &mut self,
         camera: DVec3,
@@ -129,11 +129,83 @@ impl ClientGame<'_> {
     ) {
         let _span = sunrise_level::spans::guard("pr_light_gather");
         let mut out = std::mem::take(&mut self.client.dynamic_lights);
-        dynamic_light::select_iter(
-            self.dynamic_light_sources(alpha).map(|(s, _)| s),
-            camera,
-            &mut out,
-        );
+        let Some(lum) = self
+            .client
+            .settings
+            .extras
+            .dynamic_lights
+            .then(|| self.luminance())
+        else {
+            out.clear();
+            self.client.dynamic_lights = out;
+            return;
+        };
+
+        let reach_sq = dynamic_light::REACH * dynamic_light::REACH;
+        let player = self
+            .common
+            .player
+            .as_ref()
+            .filter(|p| !p.spectator)
+            .map(|p| {
+                let feet = self
+                    .common
+                    .previous_position
+                    .lerp(p.position, self.common.clock.camera_fraction());
+                let (level, _) = brighter(
+                    lum,
+                    [
+                        self.common.stack_in(self.common.selected).map(|s| &*s.item),
+                        self.common.stack_in(OFFHAND_SLOT).map(|s| &*s.item),
+                    ],
+                    p.is_on_fire(),
+                );
+                Source {
+                    at: DVec3::new(feet.x, feet.y + 1.2, feet.z),
+                    level,
+                }
+            });
+
+        let mobs = self
+            .common
+            .entities
+            .mobs
+            .iter()
+            .filter(|m| !m.removed)
+            .filter_map(|m| {
+                let at = m.previous.lerp(m.core.position, alpha);
+                let pos = DVec3::new(at.x, at.y + f64::from(m.height()) * 0.6, at.z);
+                if pos.distance_squared(camera) > reach_sq {
+                    return None;
+                }
+                let (level, _) = brighter(
+                    lum,
+                    [m.extra.main_hand_id(), m.extra.off_hand_id()],
+                    m.is_on_fire_with_synced(self.tracked_entity_on_fire(m.core.id)),
+                );
+                (level > 0).then_some(Source { at: pos, level })
+            });
+
+        let dropped = self
+            .common
+            .entities
+            .dropped
+            .iter()
+            .filter_map(|dropped| {
+                let at = dropped.previous.lerp(dropped.core.position, alpha);
+                let pos = DVec3::new(at.x, at.y + 0.25, at.z);
+                if pos.distance_squared(camera) > reach_sq {
+                    return None;
+                }
+                let (level, _) = brighter(
+                    lum,
+                    [Some(&*dropped.stack.item), None],
+                    self.dropped_item_is_on_fire(dropped),
+                );
+                (level > 0).then_some(Source { at: pos, level })
+            });
+
+        dynamic_light::select_iter(player.into_iter().chain(mobs).chain(dropped), camera, &mut out);
         self.client.dynamic_lights = out;
     }
 }
