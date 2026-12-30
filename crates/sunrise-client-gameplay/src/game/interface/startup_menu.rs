@@ -726,7 +726,7 @@ impl Loading {
                         .map(|(_, line)| line)
                         .collect::<Vec<_>>()
                         .join("\n");
-                    self.clipboard.set(&text);
+                    self.menu.clipboard.set(&text);
                 }
                 Event::DebugEntriesChanged | Event::PerfLab(_) | Event::Calibrate(_) => {}
                 Event::Changed => {
