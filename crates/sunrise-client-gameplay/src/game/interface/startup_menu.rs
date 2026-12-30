@@ -719,15 +719,6 @@ impl Loading {
                         .join("\n");
                     self.menu.clipboard.set(&text);
                 }
-                Event::DiagnosticsCopyLog => {
-                    use sunrise_client::clipboard::Clipboard;
-                    let text = sunrise_level::logging::view_lines()
-                        .into_iter()
-                        .map(|(_, line)| line)
-                        .collect::<Vec<_>>()
-                        .join("\n");
-                    self.menu.clipboard.set(&text);
-                }
                 Event::DebugEntriesChanged | Event::PerfLab(_) | Event::Calibrate(_) => {}
                 Event::Changed => {
                     self.save_menu_settings();
