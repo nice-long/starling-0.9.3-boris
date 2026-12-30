@@ -1848,6 +1848,13 @@ fn login_and_configure(
                 data: sunrise_protocol::custom_book::CAPABILITY.to_vec(),
             }),
         )?;
+        send(
+            c,
+            cfg::Clientbound::CustomPayload(cfg::CustomPayload {
+                channel: sunrise_protocol::mod_download::CHANNEL.into(),
+                data: sunrise_protocol::mod_download::encode(true).to_vec(),
+            }),
+        )?;
         c.ask_viewed_levels().map_err(e)?;
         c.ask_menu_extra_rev().map_err(e)?;
     }
@@ -1863,6 +1870,19 @@ fn login_and_configure(
     }
     let difference = sunrise_protocol::mod_list::compare(&server_mods, &client_mods);
     if !difference.is_empty() {
+        if brand == "sunrise"
+            && serve_mod_sync(
+                c,
+                &payload_transport,
+                &mut payload_negotiation,
+                &send,
+                &server_mods,
+                &client_mods,
+                &difference,
+            )?
+        {
+            return Ok(None);
+        }
         let text = mod_mismatch(&difference);
         let reason = super::data::component_nbt(&text.component());
         let _ = send(c, cfg::Clientbound::Disconnect(cfg::Disconnect { reason }));
@@ -4859,3 +4879,165 @@ mod outgoing_budget_tests {
 #[cfg(test)]
 #[path = "datapack_offer_tests.rs"]
 mod datapack_offer_tests;
+
+fn mod_sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    use std::fmt::Write as _;
+    let digest = Sha256::digest(bytes);
+    let mut out = String::with_capacity(64);
+    for b in digest {
+        let _ = write!(&mut out, "{b:02x}");
+    }
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
+fn serve_mod_sync(
+    c: &mut ConfigIo<'_>,
+    payload_transport: &Transport,
+    payload_negotiation: &mut sunrise_protocol::payload_negotiation::Negotiation,
+    send: &impl Fn(&mut ConfigIo<'_>, cfg::Clientbound) -> Result<(), String>,
+    server_mods: &[sunrise_protocol::mod_list::Entry],
+    client_mods: &[sunrise_protocol::mod_list::Entry],
+    difference: &sunrise_protocol::mod_list::Difference,
+) -> Result<bool, String> {
+    use sunrise_protocol::mod_download::{self, ModOffer, SyncData, SyncRequest, CHUNK_SIZE};
+
+    let mut need_ids: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    for changed in &difference.changed {
+        need_ids.insert(changed.id.clone());
+    }
+    for rt in &difference.runtime {
+        need_ids.insert(rt.clone());
+    }
+    for s_mod in server_mods {
+        if s_mod.side == sunrise_protocol::mod_list::Side::Both
+            && !client_mods.iter().any(|c_mod| c_mod.id == s_mod.id && c_mod.version == s_mod.version && c_mod.runtime == s_mod.runtime)
+        {
+            need_ids.insert(s_mod.id.clone());
+        }
+    }
+
+    let mut offers = Vec::new();
+    let mut files: std::collections::BTreeMap<String, std::path::PathBuf> = std::collections::BTreeMap::new();
+    for mod_id in &need_ids {
+        let Some(entry) = server_mods.iter().find(|e| &e.id == mod_id) else {
+            continue;
+        };
+        let Some(path) = sunrise_protocol::mod_list::local_path(mod_id) else {
+            continue;
+        };
+        let Ok(bytes) = std::fs::read(&path) else {
+            continue;
+        };
+        offers.push(ModOffer {
+            id: entry.id.clone(),
+            version: entry.version.clone(),
+            size: bytes.len() as u64,
+            sha256: mod_sha256_hex(&bytes),
+        });
+        files.insert(entry.id.clone(), path);
+    }
+
+    if offers.is_empty() {
+        return Ok(false);
+    }
+
+    send(
+        c,
+        cfg::Clientbound::CustomPayload(cfg::CustomPayload {
+            channel: mod_download::DATA_CHANNEL.into(),
+            data: mod_download::encode_data(&SyncData::Manifest(offers)),
+        }),
+    )?;
+
+    loop {
+        let (id, payload) = c.recv().map_err(|e| e.to_string())?;
+        let Some(packet) = receive_configuration(
+            c,
+            id,
+            &payload,
+            payload_transport,
+            payload_negotiation,
+        )?
+        else {
+            continue;
+        };
+        let cfg::Serverbound::CustomPayload(p) = packet else {
+            continue;
+        };
+        if p.channel != mod_download::REQ_CHANNEL {
+            continue;
+        }
+        let Some(req) = mod_download::decode_req(&p.data) else {
+            continue;
+        };
+        match req {
+            SyncRequest::GetMod { id: req_id } => {
+                let Some(path) = files.get(&req_id) else {
+                    let _ = send(
+                        c,
+                        cfg::Clientbound::CustomPayload(cfg::CustomPayload {
+                            channel: mod_download::DATA_CHANNEL.into(),
+                            data: mod_download::encode_data(&SyncData::Error {
+                                id: req_id,
+                                message: "mod not offered".into(),
+                            }),
+                        }),
+                    );
+                    continue;
+                };
+                match std::fs::read(path) {
+                    Ok(bytes) => {
+                        let total = bytes.len();
+                        let mut offset = 0usize;
+                        while offset < total {
+                            let end = (offset + CHUNK_SIZE).min(total);
+                            let eof = end == total;
+                            send(
+                                c,
+                                cfg::Clientbound::CustomPayload(cfg::CustomPayload {
+                                    channel: mod_download::DATA_CHANNEL.into(),
+                                    data: mod_download::encode_data(&SyncData::Chunk {
+                                        id: req_id.clone(),
+                                        offset: offset as u64,
+                                        data: bytes[offset..end].to_vec(),
+                                        eof,
+                                    }),
+                                }),
+                            )?;
+                            offset = end;
+                        }
+                        if total == 0 {
+                            send(
+                                c,
+                                cfg::Clientbound::CustomPayload(cfg::CustomPayload {
+                                    channel: mod_download::DATA_CHANNEL.into(),
+                                    data: mod_download::encode_data(&SyncData::Chunk {
+                                        id: req_id,
+                                        offset: 0,
+                                        data: Vec::new(),
+                                        eof: true,
+                                    }),
+                                }),
+                            )?;
+                        }
+                    }
+                    Err(err) => {
+                        let _ = send(
+                            c,
+                            cfg::Clientbound::CustomPayload(cfg::CustomPayload {
+                                channel: mod_download::DATA_CHANNEL.into(),
+                                data: mod_download::encode_data(&SyncData::Error {
+                                    id: req_id,
+                                    message: err.to_string(),
+                                }),
+                            }),
+                        );
+                    }
+                }
+            }
+            SyncRequest::Done => return Ok(true),
+        }
+    }
+}

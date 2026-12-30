@@ -1304,6 +1304,13 @@ pub fn content_root_with(
     register_block_entity_types(overlay.root.prepared(), &overlay.mods)?;
     if overlay.announce {
         sunrise_protocol::mod_list::set_local(overlay.announced);
+        let mod_paths = sources
+            .selected
+            .iter()
+            .filter(|sel| sel.path.is_file())
+            .map(|sel| (sel.package.manifest.id.clone(), sel.path.clone()))
+            .collect();
+        let _ = sunrise_protocol::mod_list::set_local_paths(mod_paths);
     }
     // What every level.dat saved from here on records, and what a world is checked against
     // before it opens (`level_mods`).

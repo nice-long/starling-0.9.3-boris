@@ -143,6 +143,13 @@ impl crate::game::ClientGame<'_> {
             return;
         }
         sunrise_hooks::engine::ended(&Ended::new(reason, key, by));
+        if reason.contains("SUNRISE_MOD_SYNC_DONE") {
+            if let Some(server) = self.client.last_connection.clone() {
+                log::info!("Sunrise: mod sync complete, reconnecting to {}", server.address);
+                self.client.pending_retry = Some(Retry::Now(server));
+                return;
+            }
+        }
         self.client.pending_retry = sunrise_hooks::engine::retry();
         if self.client.pending_retry.is_none() {
             self.client.last_connection = None;
