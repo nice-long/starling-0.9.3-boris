@@ -1373,6 +1373,10 @@ pub struct ClientState {
     pub(in crate::game::client_side) previous_eye: f32,
     /// A quick craft drag over inventory slots: (button, game slots so far).
     pub inv_drag: Option<(i32, Vec<usize>)>,
+    pub(in crate::game::client_side) inv_hold_split: Option<(std::time::Instant, usize, u8, u8)>,
+    pub(in crate::game::client_side) inv_split_bar_rect: Option<(f32, f32)>,
+    pub(in crate::game::client_side) inv_tap_chain: Option<(std::time::Instant, usize, u8)>,
+    pub(in crate::game::client_side) inv_shift_drag_seen: Vec<usize>,
     /// The mouse buttons whose press a container hook took: their release is the hooks' too.
     pub(in crate::game::client_side) container_buttons: HashSet<MouseButton>,
     /// This mouse event's button-up ended a container hook's press latch (`container_button_up`).
@@ -2220,6 +2224,10 @@ impl ClientState {
             rope_rot_old: (0.0, 10.0),
             previous_eye: 1.62,
             inv_drag: None,
+            inv_hold_split: None,
+            inv_split_bar_rect: None,
+            inv_tap_chain: None,
+            inv_shift_drag_seen: Vec::new(),
             container_buttons: HashSet::new(),
             container_owned_up: false,
             physical_presses: 0,

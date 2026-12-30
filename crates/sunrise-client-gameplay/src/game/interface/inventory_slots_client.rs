@@ -298,6 +298,29 @@ impl crate::game::ClientGame<'_> {
             let stack = self.slot_view(i);
             self.draw_slot_item(batch, drag.as_ref(), i, &stack, ox + sx, oy + sy);
         }
+        // Step 3: Bedrock-style hold-to-split bar (shown after 1000ms).
+        if let Some((at, split_slot, selected, total)) = self.client.inv_hold_split
+            && at.elapsed().as_millis() >= 1000
+        {
+            let (sx, sy) = self.slot_position(split_slot);
+            let bar_w = 56.0_f32;
+            let bar_h = 14.0_f32;
+            let bar_x = (ox + sx + 8.0 - bar_w / 2.0).floor();
+            let bar_y = (oy + sy - bar_h - 6.0).floor();
+            self.client.inv_split_bar_rect = Some((bar_x, bar_w));
+
+            let atlas = &self.client.gui.atlas;
+            batch.fill(atlas, bar_x - 1.0, bar_y - 1.0, bar_w + 2.0, bar_h + 2.0, 0xFF1A_1A1A);
+            batch.fill(atlas, bar_x, bar_y, bar_w, bar_h, 0xFF3A_3A3A);
+            let fill_w = (bar_w * (selected as f32 / total.max(1) as f32)).clamp(0.0, bar_w);
+            batch.fill(atlas, bar_x, bar_y, fill_w, bar_h, 0xFF4C_D964);
+            batch.fill(atlas, ox + sx + 6.0, bar_y + bar_h + 1.0, 4.0, 2.0, 0xFF1A_1A1A);
+            batch.fill(atlas, ox + sx + 7.0, bar_y + bar_h + 3.0, 2.0, 2.0, 0xFF1A_1A1A);
+            let label = format!("{selected}/{total}");
+            batch.text(atlas, &label, bar_x + 4.0, bar_y + 3.0, u32::MAX, true);
+        } else {
+            self.client.inv_split_bar_rect = None;
+        }
     }
     pub(in crate::game) fn draw_item(
         &self,
