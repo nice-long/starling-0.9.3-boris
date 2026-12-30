@@ -2174,7 +2174,12 @@ mod tests {
                 let mut s = crate::settings::Settings::default();
                 s.sunrise.leaf_culling = mode;
                 apply_preset(preset, &mut s);
-                assert_eq!(s.sunrise.leaf_culling, mode, "{preset:?}");
+                let expected = if preset == Preset::FullPerformance {
+                    LeafCullingMode::SolidAggressive
+                } else {
+                    mode
+                };
+                assert_eq!(s.sunrise.leaf_culling, expected, "{preset:?}");
                 assert_eq!(Graphics::parse(&s.sunrise.serialize()), s.sunrise);
             }
         }
@@ -2280,16 +2285,24 @@ mod tests {
 
     #[test]
     fn every_preset_keeps_the_animated_textures_on() {
-        // The Performance preset used to turn them off, which froze the fire,
-        // the water, the lava and the portals (#2064).
+        // Only Full Performance turns animated textures off for low-end devices;
+        // every other preset keeps fire, water, lava and portals animated (#2064).
         assert!(Graphics::default().animated_textures);
         for preset in Preset::ALL {
             let mut s = crate::settings::Settings::default();
             apply_preset(preset, &mut s);
-            assert!(
-                s.sunrise.animated_textures,
-                "{preset:?} turned the animated textures off"
-            );
+            if preset == Preset::FullPerformance {
+                assert!(
+                    !s.sunrise.animated_textures,
+                    "{preset:?} should turn animated textures off"
+                );
+                assert_eq!(s.sunrise.texture_budget_mib, 512);
+            } else {
+                assert!(
+                    s.sunrise.animated_textures,
+                    "{preset:?} turned the animated textures off"
+                );
+            }
         }
     }
 

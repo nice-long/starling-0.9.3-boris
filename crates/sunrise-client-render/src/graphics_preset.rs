@@ -33,6 +33,7 @@ struct Table {
     dither_cutout_mips: bool,
     chunk_updates: u32,
     upload_budget_kib: u32,
+    texture_budget_mib: Option<u32>,
     animated_textures: bool,
     leaf_culling: Option<LeafCullingMode>,
 }
@@ -57,6 +58,7 @@ fn table(preset: Preset) -> Option<Table> {
             dither_cutout_mips: false,
             chunk_updates: 2,
             upload_budget_kib: 1024,
+            texture_budget_mib: Some(512),
             animated_textures: false,
             leaf_culling: Some(LeafCullingMode::SolidAggressive),
         },
@@ -78,6 +80,7 @@ fn table(preset: Preset) -> Option<Table> {
             dither_cutout_mips: false,
             chunk_updates: 0,
             upload_budget_kib: 0,
+            texture_budget_mib: None,
             animated_textures: true,
             leaf_culling: None,
         },
@@ -99,6 +102,7 @@ fn table(preset: Preset) -> Option<Table> {
             dither_cutout_mips: false,
             chunk_updates: 0,
             upload_budget_kib: 0,
+            texture_budget_mib: None,
             animated_textures: true,
             leaf_culling: None,
         },
@@ -120,6 +124,7 @@ fn table(preset: Preset) -> Option<Table> {
             dither_cutout_mips: false,
             chunk_updates: 0,
             upload_budget_kib: 0,
+            texture_budget_mib: None,
             animated_textures: true,
             leaf_culling: None,
         },
@@ -141,6 +146,7 @@ fn table(preset: Preset) -> Option<Table> {
             dither_cutout_mips: true,
             chunk_updates: 0,
             upload_budget_kib: 0,
+            texture_budget_mib: None,
             animated_textures: true,
             leaf_culling: None,
         },
@@ -178,6 +184,9 @@ pub fn apply_preset(preset: Preset, s: &mut Settings) {
     g.cache_copper_golem_statues = true;
     g.chunk_updates = t.chunk_updates;
     g.upload_budget_kib = t.upload_budget_kib;
+    if let Some(budget) = t.texture_budget_mib {
+        g.texture_budget_mib = budget;
+    }
     g.sky = true;
     g.fog = true;
     g.weather = true;
