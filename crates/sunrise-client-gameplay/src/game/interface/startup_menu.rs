@@ -924,8 +924,7 @@ impl Loading {
                 | Event::ToggleRecording
                 | Event::ExportRepro
                 | Event::ListMusicTracks
-                | Event::PlayMusicTrack(..)
-                | Event::DiagnosticsCopyLog => {}
+                | Event::PlayMusicTrack(..) => {}
             }
         }
     }
