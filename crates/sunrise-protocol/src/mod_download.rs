@@ -83,7 +83,9 @@ pub fn decode_req(mut data: &[u8]) -> Option<SyncRequest> {
     let tag = *data.first()?;
     data = &data[1..];
     match tag {
-        1 => Some(SyncRequest::GetMod { id: take_str(&mut data)? }),
+        1 => Some(SyncRequest::GetMod {
+            id: take_str(&mut data)?,
+        }),
         2 => Some(SyncRequest::Done),
         _ => None,
     }
@@ -102,7 +104,12 @@ pub fn encode_data(msg: &SyncData) -> Vec<u8> {
                 put_str(&mut out, &item.sha256);
             }
         }
-        SyncData::Chunk { id, offset, data, eof } => {
+        SyncData::Chunk {
+            id,
+            offset,
+            data,
+            eof,
+        } => {
             out.push(2);
             put_str(&mut out, id);
             out.extend_from_slice(&offset.to_be_bytes());
@@ -133,7 +140,12 @@ pub fn decode_data(mut data: &[u8]) -> Option<SyncData> {
                 let size = u64::from_be_bytes(data.get(..8)?.try_into().ok()?);
                 data = &data[8..];
                 let sha256 = take_str(&mut data)?;
-                items.push(ModOffer { id, version, size, sha256 });
+                items.push(ModOffer {
+                    id,
+                    version,
+                    size,
+                    sha256,
+                });
             }
             Some(SyncData::Manifest(items))
         }
@@ -146,7 +158,12 @@ pub fn decode_data(mut data: &[u8]) -> Option<SyncData> {
             let len = u32::from_be_bytes(data.get(..4)?.try_into().ok()?) as usize;
             data = &data[4..];
             let chunk = data.get(..len)?.to_vec();
-            Some(SyncData::Chunk { id, offset, data: chunk, eof })
+            Some(SyncData::Chunk {
+                id,
+                offset,
+                data: chunk,
+                eof,
+            })
         }
         3 => {
             let id = take_str(&mut data)?;

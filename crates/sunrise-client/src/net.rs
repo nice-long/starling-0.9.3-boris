@@ -279,7 +279,8 @@ impl Event {
             | Self::Reconfigured { .. }
             | Self::Features(_)
             | Self::FarTerrain(_)
-            | Self::CustomBooks | Self::ModDownloadAllowed(_)
+            | Self::CustomBooks
+            | Self::ModDownloadAllowed(_)
             | Self::QuietCommands
             | Self::DecodeError(_)
             | Self::Disconnected { .. } => false,
@@ -313,7 +314,11 @@ impl Event {
             Self::FinishConfiguration(task) => task.owned_bytes(),
             Self::Configuration(task) => task.owned_bytes(),
             Self::Cookie(task) => size_of::<CookieTask>() + task.cookie.owned_bytes(),
-            Self::QuietCommands | Self::CustomBooks | Self::ModDownloadAllowed(_) | Self::ClearDialog | Self::PackPop(_) => 0,
+            Self::QuietCommands
+            | Self::CustomBooks
+            | Self::ModDownloadAllowed(_)
+            | Self::ClearDialog
+            | Self::PackPop(_) => 0,
             Self::FarTerrain(crate::lod_net::Offer {
                 distance: _,
                 in_flight: _,
@@ -1750,6 +1755,7 @@ fn run(
     // ClientHandshakePacketListenerImpl.handleLoginFinished: the brand, then
     // the client information.
     // The window's own server thread is no join to an address: it hears vanilla's identity.
+    CURRENT_SERVER_KEY.with(|k| *k.borrow_mut() = address.to_owned());
     let network =
         (!singleplayer).then(|| (address, sunrise_hooks::engine::client_identity(address)));
     native_client_identity(&mut c, network, &payloads.local).map_err(e)?;
@@ -2374,6 +2380,10 @@ fn receive_application(
     }
 }
 
+thread_local! {
+    static CURRENT_SERVER_KEY: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+
 /// The configuration phase: registries, tags and known packs until the
 /// server finishes it (ClientConfigurationPacketListenerImpl).
 fn configure(
@@ -2425,6 +2435,14 @@ fn configure(
     let mut mod_sync_queue: std::collections::VecDeque<sunrise_protocol::mod_download::ModOffer> =
         std::collections::VecDeque::new();
     let mut mod_sync_current: Option<(sunrise_protocol::mod_download::ModOffer, Vec<u8>)> = None;
+    let mod_sync_server_key = CURRENT_SERVER_KEY.with(|k| {
+        let s = k.borrow();
+        if s.is_empty() {
+            "last_server".to_owned()
+        } else {
+            s.clone()
+        }
+    });
 
     // Nothing goes out before the server has spoken on the channel (its Query or Offer) or
     // named itself Sunrise by brand: a vanilla server is sent what vanilla's client sends,
@@ -2534,50 +2552,103 @@ fn configure(
                                 mod_sync_current = Some((next, Vec::new()));
                                 reply(cfg::Serverbound::CustomPayload(cfg::CustomPayload {
                                     channel: mod_download::REQ_CHANNEL.into(),
-                                    data: mod_download::encode_req(&SyncRequest::GetMod { id: req_id }),
+                                    data: mod_download::encode_req(&SyncRequest::GetMod {
+                                        id: req_id,
+                                    }),
                                 }))?;
                             } else {
-                                let _ = crate::server_mod_cache::save_server_manifest(&home, "last_server", &mod_sync_hashes);
-                                let _ = reply(cfg::Serverbound::CustomPayload(cfg::CustomPayload {
-                                    channel: mod_download::REQ_CHANNEL.into(),
-                                    data: mod_download::encode_req(&SyncRequest::Done),
-                                }));
+                                let _ = crate::server_mod_cache::save_server_manifest(
+                                    &home,
+                                    &mod_sync_server_key,
+                                    &mod_sync_hashes,
+                                );
+                                let _ =
+                                    reply(cfg::Serverbound::CustomPayload(cfg::CustomPayload {
+                                        channel: mod_download::REQ_CHANNEL.into(),
+                                        data: mod_download::encode_req(&SyncRequest::Done),
+                                    }));
                                 return Err(Reason::plain("SUNRISE_MOD_SYNC_DONE"));
                             }
                         }
-                        SyncData::Chunk { id: chunk_id, offset: _, data, eof } => {
+                        SyncData::Chunk {
+                            id: chunk_id,
+                            offset,
+                            data,
+                            eof,
+                        } => {
                             let finished = if let Some((offer, buf)) = mod_sync_current.as_mut() {
-                                if offer.id == chunk_id {
-                                    buf.extend_from_slice(&data);
+                                if offer.id != chunk_id {
+                                    return Err(Reason::plain(format!(
+                                        "mod sync chunk id mismatch: expected {}, got {chunk_id}",
+                                        offer.id
+                                    )));
                                 }
+                                if offset != buf.len() as u64 {
+                                    return Err(Reason::plain(format!(
+                                        "mod sync chunk offset mismatch for {chunk_id}: expected {}, got {offset}",
+                                        buf.len()
+                                    )));
+                                }
+                                buf.extend_from_slice(&data);
                                 eof
                             } else {
-                                false
+                                return Err(Reason::plain(format!(
+                                    "unexpected mod sync chunk for {chunk_id}"
+                                )));
                             };
                             if finished {
-                                if let Some((_offer, bytes)) = mod_sync_current.take() {
-                                    crate::server_mod_cache::store(&home, &bytes)
-                                        .map_err(|e| Reason::plain(format!("mod cache write failed: {e}")))?;
+                                if let Some((offer, bytes)) = mod_sync_current.take() {
+                                    if bytes.len() as u64 != offer.size {
+                                        return Err(Reason::plain(format!(
+                                            "mod sync size mismatch for {}: expected {}, got {}",
+                                            offer.id,
+                                            offer.size,
+                                            bytes.len()
+                                        )));
+                                    }
+                                    let actual_hash = crate::server_mod_cache::sha256_hex(&bytes);
+                                    if actual_hash != offer.sha256 {
+                                        return Err(Reason::plain(format!(
+                                            "mod sync sha256 mismatch for {}: expected {}, got {actual_hash}",
+                                            offer.id, offer.sha256
+                                        )));
+                                    }
+                                    crate::server_mod_cache::store(&home, &bytes).map_err(|e| {
+                                        Reason::plain(format!("mod cache write failed: {e}"))
+                                    })?;
                                 }
                                 if let Some(next) = mod_sync_queue.pop_front() {
                                     let req_id = next.id.clone();
                                     mod_sync_current = Some((next, Vec::new()));
                                     reply(cfg::Serverbound::CustomPayload(cfg::CustomPayload {
                                         channel: mod_download::REQ_CHANNEL.into(),
-                                        data: mod_download::encode_req(&SyncRequest::GetMod { id: req_id }),
+                                        data: mod_download::encode_req(&SyncRequest::GetMod {
+                                            id: req_id,
+                                        }),
                                     }))?;
                                 } else {
-                                    let _ = crate::server_mod_cache::save_server_manifest(&home, "last_server", &mod_sync_hashes);
-                                    let _ = reply(cfg::Serverbound::CustomPayload(cfg::CustomPayload {
-                                        channel: mod_download::REQ_CHANNEL.into(),
-                                        data: mod_download::encode_req(&SyncRequest::Done),
-                                    }));
+                                    let _ = crate::server_mod_cache::save_server_manifest(
+                                        &home,
+                                        &mod_sync_server_key,
+                                        &mod_sync_hashes,
+                                    );
+                                    let _ = reply(cfg::Serverbound::CustomPayload(
+                                        cfg::CustomPayload {
+                                            channel: mod_download::REQ_CHANNEL.into(),
+                                            data: mod_download::encode_req(&SyncRequest::Done),
+                                        },
+                                    ));
                                     return Err(Reason::plain("SUNRISE_MOD_SYNC_DONE"));
                                 }
                             }
                         }
-                        SyncData::Error { id: err_id, message } => {
-                            return Err(Reason::plain(format!("mod sync failed for {err_id}: {message}")));
+                        SyncData::Error {
+                            id: err_id,
+                            message,
+                        } => {
+                            return Err(Reason::plain(format!(
+                                "mod sync failed for {err_id}: {message}"
+                            )));
                         }
                     }
                 }
@@ -2769,7 +2840,9 @@ fn brand_event(payload: &cfg::CustomPayload) -> Option<Event> {
             .map(Event::Brand),
         sunrise_protocol::quiet::CHANNEL => Some(Event::QuietCommands),
         sunrise_protocol::custom_book::CHANNEL => Some(Event::CustomBooks),
-        sunrise_protocol::mod_download::CHANNEL => sunrise_protocol::mod_download::decode(&payload.data).map(Event::ModDownloadAllowed),
+        sunrise_protocol::mod_download::CHANNEL => {
+            sunrise_protocol::mod_download::decode(&payload.data).map(Event::ModDownloadAllowed)
+        }
         crate::lod_net::CHANNEL => {
             crate::lod_net::Offer::decode(&payload.data).map(Event::FarTerrain)
         }

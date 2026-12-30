@@ -61,7 +61,8 @@ pub fn local() -> Vec<Entry> {
 }
 
 /// Map mod id -> đường dẫn file `.smod` trên đĩa (server dùng để gửi mod cho client).
-static LOCAL_PATHS: OnceLock<std::collections::BTreeMap<String, std::path::PathBuf>> = OnceLock::new();
+static LOCAL_PATHS: OnceLock<std::collections::BTreeMap<String, std::path::PathBuf>> =
+    OnceLock::new();
 
 pub fn set_local_paths(paths: std::collections::BTreeMap<String, std::path::PathBuf>) -> bool {
     LOCAL_PATHS.set(paths).is_ok()

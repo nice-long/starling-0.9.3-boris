@@ -85,8 +85,8 @@ pub fn load_server_manifest(home: &Path, host_port: &str) -> io::Result<Vec<Stri
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(e),
     };
-    let val: serde_json::Value = serde_json::from_slice(&raw)
-        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+    let val: serde_json::Value =
+        serde_json::from_slice(&raw).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
     let Some(arr) = val.as_array() else {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,

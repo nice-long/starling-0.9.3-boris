@@ -6,8 +6,8 @@
 // (sunrise-mod-source's `gated`).
 #![deny(unsafe_code)]
 extern crate self as sunrise_client;
-pub mod server_mod_cache;
 pub mod accounts;
+pub mod server_mod_cache;
 // Starling: the Android hooks, Horizon Android 0.7.8's launcher, the diagnostics ZIP and the
 // performance lab, here below the game (sunrise-client-gameplay), which calls them. The start of
 // the process (`android_main`) stays in sunrise-client, above the game.

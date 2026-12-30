@@ -45,8 +45,8 @@ pub fn load_backup(home: &Path) -> io::Result<Option<SessionProfile>> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e),
     };
-    let val: Value = serde_json::from_slice(&raw)
-        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+    let val: Value =
+        serde_json::from_slice(&raw).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
 
     let disabled_mods = val
         .get("disabled_mods")

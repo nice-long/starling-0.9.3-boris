@@ -4901,7 +4901,7 @@ fn serve_mod_sync(
     client_mods: &[sunrise_protocol::mod_list::Entry],
     difference: &sunrise_protocol::mod_list::Difference,
 ) -> Result<bool, String> {
-    use sunrise_protocol::mod_download::{self, ModOffer, SyncData, SyncRequest, CHUNK_SIZE};
+    use sunrise_protocol::mod_download::{self, CHUNK_SIZE, ModOffer, SyncData, SyncRequest};
 
     let mut need_ids: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
     for changed in &difference.changed {
@@ -4912,14 +4912,19 @@ fn serve_mod_sync(
     }
     for s_mod in server_mods {
         if s_mod.side == sunrise_protocol::mod_list::Side::Both
-            && !client_mods.iter().any(|c_mod| c_mod.id == s_mod.id && c_mod.version == s_mod.version && c_mod.runtime == s_mod.runtime)
+            && !client_mods.iter().any(|c_mod| {
+                c_mod.id == s_mod.id
+                    && c_mod.version == s_mod.version
+                    && c_mod.runtime == s_mod.runtime
+            })
         {
             need_ids.insert(s_mod.id.clone());
         }
     }
 
     let mut offers = Vec::new();
-    let mut files: std::collections::BTreeMap<String, std::path::PathBuf> = std::collections::BTreeMap::new();
+    let mut files: std::collections::BTreeMap<String, std::path::PathBuf> =
+        std::collections::BTreeMap::new();
     for mod_id in &need_ids {
         let Some(entry) = server_mods.iter().find(|e| &e.id == mod_id) else {
             continue;
@@ -4953,13 +4958,8 @@ fn serve_mod_sync(
 
     loop {
         let (id, payload) = c.recv().map_err(|e| e.to_string())?;
-        let Some(packet) = receive_configuration(
-            c,
-            id,
-            &payload,
-            payload_transport,
-            payload_negotiation,
-        )?
+        let Some(packet) =
+            receive_configuration(c, id, &payload, payload_transport, payload_negotiation)?
         else {
             continue;
         };
