@@ -310,12 +310,33 @@ impl crate::game::ClientGame<'_> {
             self.client.inv_split_bar_rect = Some((bar_x, bar_w));
 
             let atlas = &self.client.gui.atlas;
-            batch.fill(atlas, bar_x - 1.0, bar_y - 1.0, bar_w + 2.0, bar_h + 2.0, 0xFF1A_1A1A);
+            batch.fill(
+                atlas,
+                bar_x - 1.0,
+                bar_y - 1.0,
+                bar_w + 2.0,
+                bar_h + 2.0,
+                0xFF1A_1A1A,
+            );
             batch.fill(atlas, bar_x, bar_y, bar_w, bar_h, 0xFF3A_3A3A);
             let fill_w = (bar_w * (selected as f32 / total.max(1) as f32)).clamp(0.0, bar_w);
             batch.fill(atlas, bar_x, bar_y, fill_w, bar_h, 0xFF4C_D964);
-            batch.fill(atlas, ox + sx + 6.0, bar_y + bar_h + 1.0, 4.0, 2.0, 0xFF1A_1A1A);
-            batch.fill(atlas, ox + sx + 7.0, bar_y + bar_h + 3.0, 2.0, 2.0, 0xFF1A_1A1A);
+            batch.fill(
+                atlas,
+                ox + sx + 6.0,
+                bar_y + bar_h + 1.0,
+                4.0,
+                2.0,
+                0xFF1A_1A1A,
+            );
+            batch.fill(
+                atlas,
+                ox + sx + 7.0,
+                bar_y + bar_h + 3.0,
+                2.0,
+                2.0,
+                0xFF1A_1A1A,
+            );
             let label = format!("{selected}/{total}");
             batch.text(atlas, &label, bar_x + 4.0, bar_y + 3.0, u32::MAX, true);
         } else {

@@ -377,7 +377,7 @@ impl crate::game::ClientGame<'_> {
                 return true;
             }
         }
-        // Step 2: 1/2/3-tap chain (400ms window) on non-crafting slots:
+        // Step 2: 1/2/3-tap chain (1250ms window) on non-crafting slots:
         // - Tap 1: normal pick/place
         // - Tap 2: gather matching stacks (PICKUP_ALL)
         // - Tap 3: quick transfer (hotbar 0..9 tries main inventory 9..36 first)
@@ -400,6 +400,8 @@ impl crate::game::ClientGame<'_> {
             self.client.inv_tap_chain = Some((now, slot, tap_count));
 
             if tap_count == 2 {
+                self.client.inv_hold_split = None;
+                self.client.inv_split_bar_rect = None;
                 let ok = if self.common.carried.is_some() {
                     self.click_open_inventory(Some(slot), 0, Input::PickupAll)
                 } else {
@@ -415,6 +417,8 @@ impl crate::game::ClientGame<'_> {
                 }
             }
             if tap_count >= 3 {
+                self.client.inv_hold_split = None;
+                self.client.inv_split_bar_rect = None;
                 self.client.inv_tap_chain = None;
                 self.client.last_inv_click = None;
                 let mut moved_to_main = false;
@@ -528,7 +532,7 @@ impl crate::game::ClientGame<'_> {
             *selected = next.clamp(1, *total);
             return true;
         }
-        // Step 2: Left Shift + swipe/drag quick-moves each slot crossed once.
+        // Step 3: Left Shift + swipe/drag quick-moves each slot crossed once.
         if !shift {
             self.client.inv_shift_drag_seen.clear();
         } else if let Some(r) = self.client.renderer.0.as_ref() {
@@ -711,16 +715,27 @@ impl crate::game::ClientGame<'_> {
         if let Some((at, split_slot, selected, total)) = self.client.inv_hold_split.take() {
             self.client.inv_split_bar_rect = None;
             if !right && at.elapsed().as_millis() >= 1000 {
-                let put_back = total.saturating_sub(selected);
-                for _ in 0..put_back {
-                    if self.common.carried.is_none() {
-                        break;
+                let carried_count = self
+                    .common
+                    .carried
+                    .as_ref()
+                    .map_or(0, |s| s.count.min(u32::from(u8::MAX)) as usize);
+                let put_back = usize::from(total.saturating_sub(selected)).min(carried_count);
+                if put_back > 0 {
+                    let ops: Vec<_> =
+                        vec![(Some(split_slot), 1, sunrise_sim::menu::Input::Pickup); put_back];
+                    if !self.menu_ops(&ops) {
+                        for _ in 0..put_back {
+                            if self.common.carried.is_none() {
+                                break;
+                            }
+                            self.click_open_inventory(
+                                Some(split_slot),
+                                1,
+                                sunrise_sim::menu::Input::Pickup,
+                            );
+                        }
                     }
-                    self.click_open_inventory(
-                        Some(split_slot),
-                        1,
-                        sunrise_sim::menu::Input::Pickup,
-                    );
                 }
                 self.client.inv_drag = None;
                 self.client.inv_tap_chain = None;
