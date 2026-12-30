@@ -415,6 +415,9 @@ impl crate::game::ClientGame<'_> {
                     remote.quiet_commands = true;
                 }
             }
+            Event::ModDownloadAllowed(allowed) => {
+                let _ = allowed;
+            }
             Event::CustomBooks => {
                 if let Some(remote) = &mut self.client.remote {
                     remote.custom_books = true;

@@ -3,16 +3,15 @@
 //! Every preset turns on the optimizations that leave the picture as it is; Full
 //! Performance adds the ones that change it. What no table names keeps the player's
 //! choice: the display preferences (`graphics_ui`'s `touched`), Far Detail and Leaf
-//! Culling, which follow the machine and the look the player picked, Translucent
+//! Culling (except Full Performance, which forces `SolidAggressive`), Translucent
 //! Batching, on unless the player turned it off, and GPU Culling, off unless the player
 //! turns it on: its picture isn't proven to be vanilla's.
-use super::{EntityCullingMode, ParticleCullingMode, Preset, Upscaling};
+use super::{EntityCullingMode, LeafCullingMode, ParticleCullingMode, Preset, Upscaling};
 use crate::settings::Settings;
 
 /// What differs between the presets. Every one of them also turns on entity and particle
-/// culling on a worker and the block-entity caches, keeps cave culling, the sky, the fog, the weather and the
-/// animated textures on, uploads meshes unthrottled and draws at a fixed resolution without
-/// TAA.
+/// culling on a worker and the block-entity caches, keeps cave culling, the sky, the fog,
+/// and the weather on, and draws at a fixed resolution without TAA.
 struct Table {
     render_distance: i32,
     simulation_distance: i32,
@@ -32,6 +31,11 @@ struct Table {
     resolution_scale: u32,
     fxaa: bool,
     dither_cutout_mips: bool,
+    chunk_updates: u32,
+    upload_budget_kib: u32,
+    texture_budget_mib: Option<u32>,
+    animated_textures: bool,
+    leaf_culling: Option<LeafCullingMode>,
 }
 
 fn table(preset: Preset) -> Option<Table> {
@@ -52,6 +56,11 @@ fn table(preset: Preset) -> Option<Table> {
             resolution_scale: 75,
             fxaa: false,
             dither_cutout_mips: false,
+            chunk_updates: 2,
+            upload_budget_kib: 1024,
+            texture_budget_mib: Some(512),
+            animated_textures: false,
+            leaf_culling: Some(LeafCullingMode::SolidAggressive),
         },
         Preset::Performance => Table {
             render_distance: 8,
@@ -69,6 +78,11 @@ fn table(preset: Preset) -> Option<Table> {
             resolution_scale: 100,
             fxaa: false,
             dither_cutout_mips: false,
+            chunk_updates: 0,
+            upload_budget_kib: 0,
+            texture_budget_mib: None,
+            animated_textures: true,
+            leaf_culling: None,
         },
         Preset::Balanced => Table {
             render_distance: 12,
@@ -86,6 +100,11 @@ fn table(preset: Preset) -> Option<Table> {
             resolution_scale: 100,
             fxaa: false,
             dither_cutout_mips: false,
+            chunk_updates: 0,
+            upload_budget_kib: 0,
+            texture_budget_mib: None,
+            animated_textures: true,
+            leaf_culling: None,
         },
         Preset::Quality => Table {
             render_distance: 16,
@@ -103,6 +122,11 @@ fn table(preset: Preset) -> Option<Table> {
             resolution_scale: 100,
             fxaa: true,
             dither_cutout_mips: false,
+            chunk_updates: 0,
+            upload_budget_kib: 0,
+            texture_budget_mib: None,
+            animated_textures: true,
+            leaf_culling: None,
         },
         Preset::Ultra => Table {
             render_distance: 24,
@@ -120,6 +144,11 @@ fn table(preset: Preset) -> Option<Table> {
             resolution_scale: 100,
             fxaa: true,
             dither_cutout_mips: true,
+            chunk_updates: 0,
+            upload_budget_kib: 0,
+            texture_budget_mib: None,
+            animated_textures: true,
+            leaf_culling: None,
         },
         Preset::Custom => return None,
     })
@@ -153,12 +182,18 @@ pub fn apply_preset(preset: Preset, s: &mut Settings) {
     g.cache_chests = true;
     g.cache_banners = true;
     g.cache_copper_golem_statues = true;
-    g.chunk_updates = 0;
-    g.upload_budget_kib = 0;
+    g.chunk_updates = t.chunk_updates;
+    g.upload_budget_kib = t.upload_budget_kib;
+    if let Some(budget) = t.texture_budget_mib {
+        g.texture_budget_mib = budget;
+    }
     g.sky = true;
     g.fog = true;
     g.weather = true;
-    g.animated_textures = true;
+    g.animated_textures = t.animated_textures;
+    if let Some(leaf_culling) = t.leaf_culling {
+        g.leaf_culling = leaf_culling;
+    }
     g.dither_cutout_mips = t.dither_cutout_mips;
     g.resolution_scale = t.resolution_scale;
     g.dynamic_resolution = false;

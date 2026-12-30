@@ -1373,6 +1373,10 @@ pub struct ClientState {
     pub(in crate::game::client_side) previous_eye: f32,
     /// A quick craft drag over inventory slots: (button, game slots so far).
     pub inv_drag: Option<(i32, Vec<usize>)>,
+    pub(in crate::game::client_side) inv_hold_split: Option<(std::time::Instant, usize, u8, u8)>,
+    pub(in crate::game::client_side) inv_split_bar_rect: Option<(f32, f32)>,
+    pub(in crate::game::client_side) inv_tap_chain: Option<(std::time::Instant, usize, u8)>,
+    pub(in crate::game::client_side) inv_shift_drag_seen: Vec<usize>,
     /// The mouse buttons whose press a container hook took: their release is the hooks' too.
     pub(in crate::game::client_side) container_buttons: HashSet<MouseButton>,
     /// This mouse event's button-up ended a container hook's press latch (`container_button_up`).
@@ -1801,6 +1805,9 @@ pub struct ClientState {
     pub(in crate::game::client_side) pending_retry: Option<sunrise_hooks::connection::Retry>,
     /// A connection the Disconnected screen makes on its next frame, as that answer asked.
     pub(in crate::game::client_side) retry_due: Option<sunrise_hooks::connection::Server>,
+    /// Server address already auto-retried after `SUNRISE_MOD_SYNC_DONE`, to avoid looping when
+    /// downloaded `.smod` files have not been loaded into `client_mods` yet.
+    pub(in crate::game::client_side) mod_sync_retried: Option<String>,
     /// What the window's title last showed: its session part and the language (window_title.rs).
     pub(in crate::game::client_side) window_title: Option<(Option<&'static str>, u64)>,
     /// The Social Interactions screen and the players whose chat is hidden (game/network/social.rs).
@@ -2220,6 +2227,10 @@ impl ClientState {
             rope_rot_old: (0.0, 10.0),
             previous_eye: 1.62,
             inv_drag: None,
+            inv_hold_split: None,
+            inv_split_bar_rect: None,
+            inv_tap_chain: None,
+            inv_shift_drag_seen: Vec::new(),
             container_buttons: HashSet::new(),
             container_owned_up: false,
             physical_presses: 0,
@@ -2438,6 +2449,7 @@ impl ClientState {
             connection_open: false,
             pending_retry: None,
             retry_due: None,
+            mod_sync_retried: None,
             window_title: None,
             options_to_world_options: false,
             test_highlights: HashMap::new(),

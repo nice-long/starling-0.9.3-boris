@@ -60,6 +60,18 @@ pub fn local() -> Vec<Entry> {
     LOCAL.get().cloned().unwrap_or_default()
 }
 
+/// Map mod id -> đường dẫn file `.smod` trên đĩa (server dùng để gửi mod cho client).
+static LOCAL_PATHS: OnceLock<std::collections::BTreeMap<String, std::path::PathBuf>> =
+    OnceLock::new();
+
+pub fn set_local_paths(paths: std::collections::BTreeMap<String, std::path::PathBuf>) -> bool {
+    LOCAL_PATHS.set(paths).is_ok()
+}
+
+pub fn local_path(id: &str) -> Option<std::path::PathBuf> {
+    LOCAL_PATHS.get().and_then(|m| m.get(id).cloned())
+}
+
 /// Both-side ids and versions as a payload. Never truncate an identity or list:
 /// the receiver refuses an oversized list rather than comparing a partial one.
 ///

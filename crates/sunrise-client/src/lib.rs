@@ -5,6 +5,9 @@
 // (sunrise-mod-source's `gated`); the Android hooks with unsafe code are sunrise-client-lib's.
 #![forbid(unsafe_code)]
 
+#[cfg(feature = "client")]
+pub mod server_session_profile;
+
 #[cfg(test)]
 mod_platform::__install_engine_test_platform!();
 

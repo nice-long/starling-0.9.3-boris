@@ -143,6 +143,23 @@ impl crate::game::ClientGame<'_> {
             return;
         }
         sunrise_hooks::engine::ended(&Ended::new(reason, key, by));
+        if reason.contains("SUNRISE_MOD_SYNC_DONE")
+            && let Some(server) = self.client.last_connection.clone()
+        {
+            if self.client.mod_sync_retried.as_deref() != Some(server.address.as_str()) {
+                log::info!(
+                    "Sunrise: mod sync complete, reconnecting once to {}",
+                    server.address
+                );
+                self.client.mod_sync_retried = Some(server.address.clone());
+                self.client.pending_retry = Some(Retry::Now(server));
+                return;
+            }
+            log::warn!(
+                "Sunrise: mod sync already retried for {}; mods are cached in server_mods/cache and need a restart to load into client_mods",
+                server.address
+            );
+        }
         self.client.pending_retry = sunrise_hooks::engine::retry();
         if self.client.pending_retry.is_none() {
             self.client.last_connection = None;
@@ -154,6 +171,7 @@ impl crate::game::ClientGame<'_> {
         if !self.client.connection_open {
             return;
         }
+        self.client.mod_sync_retried = None;
         sunrise_hooks::engine::joined();
     }
     /// The open network connection closes without being lost (`Hooks::left`). Nothing when
