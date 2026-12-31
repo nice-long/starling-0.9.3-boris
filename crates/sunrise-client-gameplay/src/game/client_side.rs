@@ -1385,7 +1385,7 @@ pub struct ClientState {
     pub(in crate::game::client_side) bundle_mouse: bundles::BundleMouse,
     /// The last inventory click, for the double click that gathers a stack.
     pub(in crate::game::client_side) last_inv_click:
-        Option<(std::time::Instant, Option<usize>, bool)>,
+        Option<(std::time::Instant, Option<usize>, bool, u8)>,
     /// `lastQuickMoved`: what the last Shift click moved, which a Shift
     /// double click moves every stack of.
     pub(in crate::game::client_side) last_quick_moved: Option<ItemStack>,

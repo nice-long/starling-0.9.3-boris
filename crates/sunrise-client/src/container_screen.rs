@@ -112,6 +112,29 @@ pub fn double_click(
     double
 }
 
+/// Inventory touch chain: how many presses in a row hit the same slot and button
+/// within 500 ms (1, 2, 3, ...). Touch taps come slower than a mouse click, so this
+/// window is wider than `double_click`'s 250 ms.
+pub fn click_chain(
+    last: &mut Option<(std::time::Instant, Option<usize>, bool, u8)>,
+    slot: Option<usize>,
+    right: bool,
+    now: std::time::Instant,
+) -> u8 {
+    let count = match *last {
+        Some((at, was_slot, was_right, n))
+            if was_slot == slot
+                && was_right == right
+                && now.duration_since(at).as_millis() < 500 =>
+        {
+            n.saturating_add(1)
+        }
+        _ => 1,
+    };
+    *last = Some((now, slot, right, count));
+    count
+}
+
 /// The input state `mouseClicked`/`mouseReleased` keep between events.
 #[derive(Clone, Debug)]
 pub struct Clicks {

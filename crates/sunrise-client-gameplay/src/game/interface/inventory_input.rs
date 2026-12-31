@@ -239,12 +239,13 @@ impl crate::game::ClientGame<'_> {
         // mouseClicked: `lastClickSlot = slot` for every press that reaches
         // the container, and the double click is the same slot and button
         // within 250 ms. A click outside records no slot, ending the chain.
-        let double = sunrise_client::container_screen::double_click(
+        let clicks = sunrise_client::container_screen::click_chain(
             &mut self.client.last_inv_click,
             slot,
             right,
             std::time::Instant::now(),
         );
+        let double = clicks == 2;
         let shift = self.has_shift_down();
         let target = Target::of(slot, outside);
         let input = self.client.inv_clicks.press(
