@@ -90,6 +90,8 @@ fn nits_setting(nits: u32) -> u32 {
 /// Simple-level presets. `Custom` leaves every option as the player set it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Preset {
+    /// The closest view and the fewest effects, for weak phones.
+    Low,
     /// Every saving on, over the lowest settings (`preset::table`).
     FullPerformance,
     Performance,
@@ -100,7 +102,8 @@ pub enum Preset {
     Custom,
 }
 impl Preset {
-    pub const ALL: [Preset; 6] = [
+    pub const ALL: [Preset; 7] = [
+        Preset::Low,
         Preset::FullPerformance,
         Preset::Performance,
         Preset::Balanced,
@@ -110,6 +113,7 @@ impl Preset {
     ];
     pub fn name(self) -> &'static str {
         match self {
+            Preset::Low => "low",
             Preset::FullPerformance => "full_performance",
             Preset::Performance => "performance",
             Preset::Balanced => "balanced",
@@ -120,6 +124,7 @@ impl Preset {
     }
     pub fn label(self) -> &'static str {
         match self {
+            Preset::Low => "Low",
             Preset::FullPerformance => "Full Performance",
             Preset::Performance => "Performance",
             Preset::Balanced => "Balanced",
