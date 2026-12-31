@@ -48,7 +48,7 @@ pub fn select_colored(
 /// What an entity on fire gives off, as a lit campfire or fire block does.
 pub const BURNING: u8 = 15;
 /// Sources farther than this from the camera light nothing it can see well.
-const REACH: f64 = 96.0;
+pub const REACH: f64 = 32.0;
 
 /// How brightly each item glows when held or dropped.
 #[derive(Debug, Default)]
