@@ -120,19 +120,22 @@ pub fn click_chain(
     slot: Option<usize>,
     right: bool,
     now: std::time::Instant,
-) -> u8 {
-    let count = match *last {
-        Some((at, was_slot, was_right, n))
-            if was_slot == slot
+) -> (u8, Option<usize>) {
+    // Touch taps land a little off the slot's centre, so a second tap within
+    // 500 ms counts even on a neighbouring slot. The chain keeps its first slot
+    // as the anchor: the gather takes the stacks from there.
+    let (count, anchor) = match *last {
+        Some((at, anchor, was_right, n))
+            if slot.is_some()
                 && was_right == right
                 && now.duration_since(at).as_millis() < 500 =>
         {
-            n.saturating_add(1)
+            (n.saturating_add(1), anchor)
         }
-        _ => 1,
+        _ => (1, slot),
     };
-    *last = Some((now, slot, right, count));
-    count
+    *last = Some((now, anchor, right, count));
+    (count, anchor)
 }
 
 /// The input state `mouseClicked`/`mouseReleased` keep between events.

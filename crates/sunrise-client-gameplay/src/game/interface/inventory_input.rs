@@ -239,7 +239,7 @@ impl crate::game::ClientGame<'_> {
         // mouseClicked: `lastClickSlot = slot` for every press that reaches
         // the container, and the double click is the same slot and button
         // within 250 ms. A click outside records no slot, ending the chain.
-        let clicks = sunrise_client::container_screen::click_chain(
+        let (clicks, chain_slot) = sunrise_client::container_screen::click_chain(
             &mut self.client.last_inv_click,
             slot,
             right,
@@ -315,8 +315,8 @@ impl crate::game::ClientGame<'_> {
                 && !right
                 && !display
                 && self.common.carried.is_some()
-                && self.pick_all_allowed(slot);
-            if double && self.click_open_inventory(Some(slot), 0, Input::PickupAll) {
+                && self.pick_all_allowed(chain_slot.unwrap_or(slot));
+            if double && self.click_open_inventory(Some(chain_slot.unwrap_or(slot)), 0, Input::PickupAll) {
                 self.client.last_inv_click = None;
                 // The double click's own release (`mouseReleased`'s PICKUP_ALL).
                 self.client.inv_clicks.skip_release();
