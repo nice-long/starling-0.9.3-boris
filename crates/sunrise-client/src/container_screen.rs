@@ -112,29 +112,33 @@ pub fn double_click(
     double
 }
 
-/// Inventory touch chain: how many presses in a row hit the same slot and button
-/// within 500 ms (1, 2, 3, ...). Touch taps come slower than a mouse click, so this
-/// window is wider than `double_click`'s 250 ms.
+/// Inventory touch chain: how many presses in a row hit the same slot (or land
+/// within 8 GUI units of the first tap, so a slight edge slip still registers)
+/// and button within 750 ms (1, 2, 3, ...).
 pub fn click_chain(
-    last: &mut Option<(std::time::Instant, Option<usize>, bool, u8)>,
+    last: &mut Option<(std::time::Instant, Option<usize>, bool, u8, (f32, f32))>,
     slot: Option<usize>,
     right: bool,
+    pos: (f32, f32),
     now: std::time::Instant,
 ) -> (u8, Option<usize>) {
-    // Touch taps land a little off the slot's centre, so a second tap within
-    // 500 ms counts even on a neighbouring slot. The chain keeps its first slot
-    // as the anchor: the gather takes the stacks from there.
-    let (count, anchor) = match *last {
-        Some((at, anchor, was_right, n))
+    const SLIP_RADIUS_SQ: f32 = 8.0 * 8.0;
+    let (count, anchor, anchor_pos) = match *last {
+        Some((at, anchor, was_right, n, was_pos))
             if slot.is_some()
                 && was_right == right
-                && now.duration_since(at).as_millis() < 500 =>
+                && now.duration_since(at).as_millis() < 750
+                && (anchor == slot || {
+                    let dx = pos.0 - was_pos.0;
+                    let dy = pos.1 - was_pos.1;
+                    anchor.is_some() && dx * dx + dy * dy <= SLIP_RADIUS_SQ
+                }) =>
         {
-            (n.saturating_add(1), anchor)
+            (n.saturating_add(1), anchor, was_pos)
         }
-        _ => (1, slot),
+        _ => (1, slot, pos),
     };
-    *last = Some((now, anchor, right, count));
+    *last = Some((now, anchor, right, count, anchor_pos));
     (count, anchor)
 }
 

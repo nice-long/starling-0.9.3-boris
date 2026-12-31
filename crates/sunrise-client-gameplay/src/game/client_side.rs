@@ -1373,6 +1373,13 @@ pub struct ClientState {
     pub(in crate::game::client_side) previous_eye: f32,
     /// A quick craft drag over inventory slots: (button, game slots so far).
     pub inv_drag: Option<(i32, Vec<usize>)>,
+    /// Slots already quick-moved during the current Shift+swipe drag.
+    pub(in crate::game::client_side) inv_shift_drag_seen: Vec<usize>,
+    /// Active Bedrock-style hold-to-split state: (started_at, slot, selected, total).
+    pub(in crate::game::client_side) inv_hold_split:
+        Option<(std::time::Instant, usize, u8, u8)>,
+    /// Drawn split bar bounds (x, width) in GUI coordinates.
+    pub(in crate::game::client_side) inv_split_bar_rect: Option<(f32, f32)>,
     /// The mouse buttons whose press a container hook took: their release is the hooks' too.
     pub(in crate::game::client_side) container_buttons: HashSet<MouseButton>,
     /// This mouse event's button-up ended a container hook's press latch (`container_button_up`).
@@ -1385,7 +1392,7 @@ pub struct ClientState {
     pub(in crate::game::client_side) bundle_mouse: bundles::BundleMouse,
     /// The last inventory click, for the double click that gathers a stack.
     pub(in crate::game::client_side) last_inv_click:
-        Option<(std::time::Instant, Option<usize>, bool, u8)>,
+        Option<(std::time::Instant, Option<usize>, bool, u8, (f32, f32))>,
     /// `lastQuickMoved`: what the last Shift click moved, which a Shift
     /// double click moves every stack of.
     pub(in crate::game::client_side) last_quick_moved: Option<ItemStack>,
@@ -2220,6 +2227,9 @@ impl ClientState {
             rope_rot_old: (0.0, 10.0),
             previous_eye: 1.62,
             inv_drag: None,
+            inv_shift_drag_seen: Vec::new(),
+            inv_hold_split: None,
+            inv_split_bar_rect: None,
             container_buttons: HashSet::new(),
             container_owned_up: false,
             physical_presses: 0,
