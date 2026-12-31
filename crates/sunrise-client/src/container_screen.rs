@@ -112,6 +112,36 @@ pub fn double_click(
     double
 }
 
+/// Inventory touch chain: how many presses in a row hit the same slot (or land
+/// within 8 GUI units of the first tap, so a slight edge slip still registers)
+/// and button within 750 ms (1, 2, 3, ...).
+pub fn click_chain(
+    last: &mut Option<(std::time::Instant, Option<usize>, bool, u8, (f32, f32))>,
+    slot: Option<usize>,
+    right: bool,
+    pos: (f32, f32),
+    now: std::time::Instant,
+) -> (u8, Option<usize>) {
+    const SLIP_RADIUS_SQ: f32 = 8.0 * 8.0;
+    let (count, anchor, anchor_pos) = match *last {
+        Some((at, anchor, was_right, n, was_pos))
+            if slot.is_some()
+                && was_right == right
+                && now.duration_since(at).as_millis() < 750
+                && (anchor == slot || {
+                    let dx = pos.0 - was_pos.0;
+                    let dy = pos.1 - was_pos.1;
+                    anchor.is_some() && dx * dx + dy * dy <= SLIP_RADIUS_SQ
+                }) =>
+        {
+            (n.saturating_add(1), anchor, was_pos)
+        }
+        _ => (1, slot, pos),
+    };
+    *last = Some((now, anchor, right, count, anchor_pos));
+    (count, anchor)
+}
+
 /// The input state `mouseClicked`/`mouseReleased` keep between events.
 #[derive(Clone, Debug)]
 pub struct Clicks {

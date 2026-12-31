@@ -239,13 +239,33 @@ impl crate::game::ClientGame<'_> {
         // mouseClicked: `lastClickSlot = slot` for every press that reaches
         // the container, and the double click is the same slot and button
         // within 250 ms. A click outside records no slot, ending the chain.
-        let double = sunrise_client::container_screen::double_click(
+        let (clicks, chain_slot) = sunrise_client::container_screen::click_chain(
             &mut self.client.last_inv_click,
             slot,
             right,
+            self.client.cursor,
             std::time::Instant::now(),
         );
+        self.client.inv_shift_drag_seen.clear();
+        let double = clicks == 2;
         let shift = self.has_shift_down();
+        // Bedrock-style 1000 ms hold-to-split bar (from 0b18dbfb).
+        if !right
+            && !shift
+            && self.common.carried.is_none()
+            && let Some(slot) = slot
+            && slot != 200
+            && slot < Creative::DISPLAY
+            && self.pick_all_allowed(slot)
+            && let Some(stack) = self.slot_view(slot).filter(|s| s.count >= 2)
+        {
+            let total = stack.count.min(u8::MAX as u32) as u8;
+            let half = (total / 2).max(1);
+            self.client.inv_hold_split = Some((std::time::Instant::now(), slot, half, total));
+        } else {
+            self.client.inv_hold_split = None;
+            self.client.inv_split_bar_rect = None;
+        }
         let target = Target::of(slot, outside);
         let input = self.client.inv_clicks.press(
             &target,
@@ -266,10 +286,44 @@ impl crate::game::ClientGame<'_> {
             }
             return true;
         }
+        // Crafting result (200 or any non-pick-all result slot):
+        // left-tap auto-moves into hotbar (0..9) or inventory (9..36) when space exists.
+        if let Some(slot) = slot
+            && !right
+            && !self.creative_tab_open()
+            && slot < Creative::DISPLAY
+            && (slot == 200 || !self.pick_all_allowed(slot))
+            && let Some(crafted) = self.slot_view(slot).filter(|s| !s.is_empty())
+        {
+            let catalog = self
+                .common
+                .server_items
+                .as_deref()
+                .unwrap_or_else(|| self.common.res.items());
+            let max_stack = catalog.get(&crafted.item).map_or(64, |i| i.max_stack);
+            let has_space = (0..9).chain(9..36).any(|i| match self.slot_view(i) {
+                None => true,
+                Some(s) if s.is_empty() => true,
+                Some(s) => s.item == crafted.item && s.count < max_stack,
+            });
+            if has_space {
+                self.client.last_inv_click = None;
+                self.client.inv_hold_split = None;
+                self.client.inv_split_bar_rect = None;
+                self.client.inv_clicks.skip_release();
+                if !self.click_open_inventory(Some(slot), 0, Input::QuickMove) {
+                    self.click_inventory(false);
+                }
+                return true;
+            }
+        }
         if let Some(slot) = slot
             && shift
             && slot != 200
         {
+            if !right && !double && self.common.carried.is_none() {
+                self.client.inv_shift_drag_seen.push(slot);
+            }
             // mouseClicked's QUICK_MOVE (and Sunrise's at-press QUICK_MOVE
             // of a carried stack, mouseReleased's in vanilla) remember the
             // stack it moves.
@@ -314,9 +368,11 @@ impl crate::game::ClientGame<'_> {
                 && !right
                 && !display
                 && self.common.carried.is_some()
-                && self.pick_all_allowed(slot);
-            if double && self.click_open_inventory(Some(slot), 0, Input::PickupAll) {
+                && self.pick_all_allowed(chain_slot.unwrap_or(slot));
+            if double && self.click_open_inventory(Some(chain_slot.unwrap_or(slot)), 0, Input::PickupAll) {
                 self.client.last_inv_click = None;
+                self.client.inv_hold_split = None;
+                self.client.inv_split_bar_rect = None;
                 // The double click's own release (`mouseReleased`'s PICKUP_ALL).
                 self.client.inv_clicks.skip_release();
                 return true;
@@ -355,6 +411,48 @@ impl crate::game::ClientGame<'_> {
     }
     /// Mouse movement while a quick craft drag is running.
     pub(in crate::game::client_side) fn inventory_drag_move(&mut self) -> bool {
+        let shift = self.has_shift_down();
+        if shift {
+            self.client.inv_hold_split = None;
+            self.client.inv_split_bar_rect = None;
+        }
+        // Hold-to-split bar drag (>= 1000 ms): map cursor X to 1..=total.
+        if !shift
+            && let Some((at, _, selected, total)) = self.client.inv_hold_split.as_mut()
+            && at.elapsed().as_millis() >= 1000
+            && let Some((bar_x, bar_w)) = self.client.inv_split_bar_rect
+            && bar_w > 0.0
+        {
+            let ratio = ((self.client.cursor.0 - bar_x) / bar_w).clamp(0.0, 1.0);
+            let next = (ratio * (*total as f32)).round() as u8;
+            *selected = next.clamp(1, *total);
+            return true;
+        }
+        // Shift + swipe/drag quick-moves each crossed non-empty slot once.
+        if !shift {
+            self.client.inv_shift_drag_seen.clear();
+        } else if let Some(size) = self
+            .client
+            .renderer
+            .0
+            .as_ref()
+            .map(|r| [r.config.width, r.config.height])
+        {
+            let batch = self.interface_batch(size);
+            if let Some(slot) = self.slot_at(&batch, self.client.cursor.0, self.client.cursor.1)
+                && slot != 200
+                && slot < Creative::DISPLAY
+                && !self.client.inv_shift_drag_seen.contains(&slot)
+                && self.slot_view(slot).is_some_and(|s| !s.is_empty())
+                && self.click_open_inventory(Some(slot), 0, sunrise_sim::menu::Input::QuickMove)
+            {
+                self.client.inv_shift_drag_seen.push(slot);
+                self.client.inv_drag = None;
+                self.client.last_inv_click = None;
+                self.client.inv_clicks.skip_release();
+            }
+            return true;
+        }
         let Some((ty, slots)) = self.client.inv_drag.clone() else {
             return self.common.carried.is_some() || self.inventory_target().0.is_some();
         };
@@ -370,6 +468,14 @@ impl crate::game::ClientGame<'_> {
             && let Some((_, slots)) = self.client.inv_drag.as_mut()
         {
             slots.push(slot);
+            if slots.len() > 1
+                || self
+                    .client
+                    .last_inv_click
+                    .is_some_and(|(_, anchor, _, _, _)| anchor != Some(slot))
+            {
+                self.client.last_inv_click = None;
+            }
         }
         true
     }
@@ -516,6 +622,26 @@ impl crate::game::ClientGame<'_> {
     /// only for an early swallowed release.
     pub(in crate::game::client_side) fn inventory_mouse_release(&mut self, right: bool) -> bool {
         use sunrise_client::container_screen::{Release, Target};
+        if let Some((at, split_slot, selected, total)) = self.client.inv_hold_split.take() {
+            self.client.inv_split_bar_rect = None;
+            if !right && at.elapsed().as_millis() >= 1000 {
+                let put_back = total.saturating_sub(selected);
+                for _ in 0..put_back {
+                    if self.common.carried.is_none() {
+                        break;
+                    }
+                    self.click_open_inventory(
+                        Some(split_slot),
+                        1,
+                        sunrise_sim::menu::Input::Pickup,
+                    );
+                }
+                self.client.inv_drag = None;
+                self.client.last_inv_click = None;
+                self.client.inv_clicks.skip_release();
+                return true;
+            }
+        }
         if self.creative_catalog_release(right) {
             return true;
         }
@@ -543,6 +669,13 @@ impl crate::game::ClientGame<'_> {
             (Release::Click(input), Target::Slot(slot)) if had_drag => {
                 // The drag never reached a slot: a plain click where it ends.
                 self.client.inv_drag = None;
+                if self
+                    .client
+                    .last_inv_click
+                    .is_some_and(|(_, anchor, _, _, _)| anchor != Some(slot))
+                {
+                    self.client.last_inv_click = None;
+                }
                 if !self.click_open_inventory(Some(slot), i32::from(right), input) {
                     self.click_inventory(right);
                 }
@@ -632,6 +765,7 @@ impl crate::game::ClientGame<'_> {
                 self.click_inventory(ty == 1);
             }
         } else {
+            self.client.last_inv_click = None;
             let mask = |header: i32| header | (ty << 2);
             let mut ops = vec![(None, mask(0), Input::QuickCraft)];
             ops.extend(
