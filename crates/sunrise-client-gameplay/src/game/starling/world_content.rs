@@ -231,6 +231,11 @@ pub(super) fn entry(folder: &str) -> Entry {
         return Entry::Open;
     }
     let kept = recorded(folder);
+    if kept.is_none() {
+        // Per-world mod sets were removed (`recorded` always returns None): every world opens
+        // directly with the mods already running in this process instead of restarting Starling.
+        return Entry::Open;
+    }
     let running = running();
     let set = kept
         .clone()
@@ -507,6 +512,20 @@ mod tests {
             world_default(probe_and_create, &set(&[]), &set(&[])),
             set(&["create", "probe"])
         );
+    }
+
+    /// A world without a recorded per-world mod set opens immediately with the running mods
+    /// instead of restarting Starling even if Options > Mods differs from `running`.
+    #[test]
+    fn a_world_without_a_recorded_set_opens_without_restarting() {
+        let old_enabled = enabled();
+        let old_running = running();
+        set_enabled(set(&["some_mod"]));
+        set_running(set(&[]));
+        let result = entry("any_world");
+        set_enabled(old_enabled);
+        set_running(old_running);
+        assert_eq!(result, Entry::Open);
     }
 
     #[test]

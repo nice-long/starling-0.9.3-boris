@@ -624,6 +624,16 @@ pub(crate) fn run_with(
             .spawn(move || sunrise_client_lib::bedrock_touch::fetch_logged(&root));
     }
     let options_txt = sunrise_gameplay_common::game::options_path();
+    #[cfg(feature = "client")]
+    {
+        let home = sunrise_level::logging::game_home();
+        if sunrise_client_lib::server_session_profile::has_backup(&home)
+            && let Some(dir) = options_txt.parent().filter(|p| !p.as_os_str().is_empty())
+            && let Err(e) = sunrise_client_lib::server_session_profile::restore_session(&home, dir)
+        {
+            log::warn!("Sunrise: failed to restore server session profile at startup: {e}");
+        }
+    }
     #[cfg(target_os = "android")]
     let first_start = !options_txt.exists();
     #[cfg(feature = "client")]
