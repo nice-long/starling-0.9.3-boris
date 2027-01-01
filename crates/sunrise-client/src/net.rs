@@ -2556,7 +2556,11 @@ fn configure(
                                         id: req_id,
                                     }),
                                 }))?;
-                            } else if mod_sync_manifest_changed(&home, &mod_sync_hashes) {
+                            } else if !mod_sync_ids.is_empty() {
+                                log::info!(
+                                    "[mod_sync_dbg] all offered mods cached; changed={} ids={mod_sync_ids:?}",
+                                    mod_sync_manifest_changed(&home, &mod_sync_hashes)
+                                );
                                 let _ = crate::server_mod_cache::save_server_manifest(
                                     &home,
                                     "last_server",
