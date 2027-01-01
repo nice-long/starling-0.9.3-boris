@@ -417,10 +417,22 @@ impl crate::game::ClientGame<'_> {
         let enabled = self.applied_mods();
         // Only content-only packages are selectable on reload. Keep code packages' validated
         // startup manifests: changing their content must not install code or registries live.
+        let mut dev_with_cached = self.common.mods.dev.clone();
+        let cache_home = sunrise_level::logging::game_home();
+        if let Ok(hashes) =
+            sunrise_client::server_mod_cache::load_server_manifest(&cache_home, "last_server")
+        {
+            for hash in hashes {
+                let path = sunrise_client::server_mod_cache::cache_path(&cache_home, &hash);
+                if path.is_file() && !dev_with_cached.contains(&path) {
+                    dev_with_cached.push(path);
+                }
+            }
+        }
         self.common.mods.selected = sunrise_mod_package::selection::content_packages(
             &sunrise_gameplay_common::game::game_dir(),
             &enabled,
-            &self.common.mods.dev,
+            &dev_with_cached,
         )
         .filter(|p| {
             !self

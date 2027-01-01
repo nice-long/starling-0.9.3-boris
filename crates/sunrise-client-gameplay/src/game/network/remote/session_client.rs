@@ -61,6 +61,11 @@ impl crate::game::ClientGame<'_> {
                     &sunrise_level::logging::shared_dir(dir),
                 );
             }
+            if let Err(e) = self.spawn_pack_reload(
+                crate::game::client_side::packs::ReloadKind::Selection,
+            ) {
+                log::warn!("Sunrise: failed to reload cached server mods: {e}");
+            }
         } else {
             self.restore_server_session_profile();
         }

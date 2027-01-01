@@ -3,7 +3,7 @@
 //! [`CHANNEL`]; client-only and server-only mods stay private. Content identity
 //! is checked separately. A vanilla client never hears the channel.
 use crate::{Error, Result, buf::Reader};
-use std::sync::OnceLock;
+use std::sync::RwLock;
 use sunrise_core::vanilla_bytes::Writer;
 
 /// The custom payload channel, both ways.
@@ -41,35 +41,50 @@ pub struct Entry {
 /// The mods this game has on, set once when they load (`game/modding/mods/mod.rs`), like
 /// the registries they fill, and read when a connection is set up, whatever
 /// side of it this game is.
-static LOCAL: OnceLock<Vec<Entry>> = OnceLock::new();
-
-/// Sets the mods this game has on; false when they were set already (a pack
-/// reload builds another root, the registries keep the first).
+static LOCAL: RwLock<Option<Vec<Entry>>> = RwLock::new(None);
+/// Sets the mods this game has on. Updated on runtime mod-sync reload.
 pub fn set_local(mut entries: Vec<Entry>) -> bool {
     entries.sort_by(|a, b| a.id.cmp(&b.id));
-    LOCAL.set(entries).is_ok()
+    if let Ok(mut guard) = LOCAL.write() {
+        *guard = Some(entries);
+        true
+    } else {
+        false
+    }
 }
 
-/// Whether `set_local` has run: a pack reload keeps the first list.
+/// Whether `set_local` has run.
 pub fn is_set() -> bool {
-    LOCAL.get().is_some()
+    LOCAL.read().ok().is_some_and(|g| g.is_some())
 }
 
 /// The mods this game has on, by id.
 pub fn local() -> Vec<Entry> {
-    LOCAL.get().cloned().unwrap_or_default()
+    LOCAL
+        .read()
+        .ok()
+        .and_then(|g| g.clone())
+        .unwrap_or_default()
 }
 
 /// Map mod id -> đường dẫn file `.smod` trên đĩa (server dùng để gửi mod cho client).
-static LOCAL_PATHS: OnceLock<std::collections::BTreeMap<String, std::path::PathBuf>> =
-    OnceLock::new();
+static LOCAL_PATHS: RwLock<Option<std::collections::BTreeMap<String, std::path::PathBuf>>> =
+    RwLock::new(None);
 
 pub fn set_local_paths(paths: std::collections::BTreeMap<String, std::path::PathBuf>) -> bool {
-    LOCAL_PATHS.set(paths).is_ok()
+    if let Ok(mut guard) = LOCAL_PATHS.write() {
+        *guard = Some(paths);
+        true
+    } else {
+        false
+    }
 }
 
 pub fn local_path(id: &str) -> Option<std::path::PathBuf> {
-    LOCAL_PATHS.get().and_then(|m| m.get(id).cloned())
+    LOCAL_PATHS
+        .read()
+        .ok()
+        .and_then(|g| g.as_ref().and_then(|m| m.get(id).cloned()))
 }
 
 /// Both-side ids and versions as a payload. Never truncate an identity or list:
