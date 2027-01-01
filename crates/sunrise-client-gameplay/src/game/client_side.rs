@@ -1805,6 +1805,8 @@ pub struct ClientState {
     pub(in crate::game::client_side) pending_retry: Option<sunrise_hooks::connection::Retry>,
     /// A connection the Disconnected screen makes on its next frame, as that answer asked.
     pub(in crate::game::client_side) retry_due: Option<sunrise_hooks::connection::Server>,
+    /// Server address that already triggered one automatic mod-sync reconnect.
+    pub(in crate::game::client_side) mod_sync_retried_address: Option<String>,
     /// What the window's title last showed: its session part and the language (window_title.rs).
     pub(in crate::game::client_side) window_title: Option<(Option<&'static str>, u64)>,
     /// The Social Interactions screen and the players whose chat is hidden (game/network/social.rs).
@@ -2446,6 +2448,7 @@ impl ClientState {
             connection_open: false,
             pending_retry: None,
             retry_due: None,
+            mod_sync_retried_address: None,
             window_title: None,
             options_to_world_options: false,
             test_highlights: HashMap::new(),
@@ -3169,10 +3172,12 @@ impl<'a> ClientGame<'a> {
         );
         #[cfg(test)]
         assert_eq!(client.previous, prepared_at);
-        crate::game::ClientGame {
+        let mut game = crate::game::ClientGame {
             common: sunrise_gameplay_common::game::ConstructInit::<true>::assemble_common(res, wp),
             client: *client,
-        }
+        };
+        game.restore_server_session_profile();
+        game
     }
 }
 

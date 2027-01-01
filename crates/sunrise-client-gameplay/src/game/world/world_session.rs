@@ -99,6 +99,7 @@ impl crate::game::ClientGame<'_> {
         creative: bool,
         create: Option<&sunrise_sim::world_options::WorldOptions>,
     ) -> Result<()> {
+        self.restore_server_session_profile();
         // openWorldLoadLevelData: an existing world whose level data does not read opens
         // RecoverWorldDataScreen instead.
         if create.is_none()
@@ -329,6 +330,7 @@ impl crate::game::ClientGame<'_> {
         self.repro_on_exit();
         self.finish_perf();
         self.connection_left(sunrise_hooks::connection::Left::Quit);
+        self.restore_server_session_profile();
         if self.client.saved_for_exit {
             return Ok(());
         }

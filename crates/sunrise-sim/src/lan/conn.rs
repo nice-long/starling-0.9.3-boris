@@ -4951,6 +4951,7 @@ fn serve_mod_sync(
         }),
     )?;
 
+    let mut served_mod = false;
     loop {
         let (id, payload) = c.recv().map_err(|e| e.to_string())?;
         let Some(packet) = receive_configuration(
@@ -5022,6 +5023,7 @@ fn serve_mod_sync(
                                 }),
                             )?;
                         }
+                        served_mod = true;
                     }
                     Err(err) => {
                         let _ = send(
@@ -5037,7 +5039,7 @@ fn serve_mod_sync(
                     }
                 }
             }
-            SyncRequest::Done => return Ok(true),
+            SyncRequest::Done => return Ok(served_mod),
         }
     }
 }

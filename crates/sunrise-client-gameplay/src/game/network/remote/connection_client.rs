@@ -129,6 +129,41 @@ impl crate::game::ClientGame<'_> {
         }
         Ok(())
     }
+    /// Restore any backed-up client mod/shader profile left by a server mod-sync session
+    /// (on disconnect to menu, entering a local world, exit, or startup after a crash).
+    pub(in crate::game) fn restore_server_session_profile(&mut self) {
+        let home = sunrise_level::logging::game_home();
+        if !sunrise_client::server_session_profile::has_backup(&home) {
+            return;
+        }
+        let options_path = sunrise_gameplay_common::game::options_path();
+        let options_dir = options_path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| std::path::Path::new("."));
+        match sunrise_client::server_session_profile::restore_session(&home, options_dir) {
+            Ok(Some(profile)) => {
+                let restored_shader = profile.saved_shader_pack.is_some();
+                for id in &profile.disabled_mods {
+                    self.client.settings.mods.disabled.remove(id);
+                    self.client.settings.mods.enabled.insert(id.clone());
+                    let _ = mod_api::__private::set_mod_enabled(id, true);
+                }
+                if let Some(shader) = profile.saved_shader_pack {
+                    self.client.settings.sunrise.shader_pack = shader;
+                }
+                log::info!(
+                    "Sunrise: restored server session profile ({} mod(s){})",
+                    profile.disabled_mods.len(),
+                    if restored_shader { ", shader" } else { "" }
+                );
+            }
+            Ok(None) => {}
+            Err(e) => {
+                log::warn!("Sunrise: failed to restore server session profile: {e}");
+            }
+        }
+    }
     /// The open network connection ended without the player leaving (`Hooks::ended`), before
     /// the Disconnected screen shows; nothing when none is open. The crates are asked once
     /// whether to connect again (`Hooks::retry`), and that screen acts on the answer
@@ -145,11 +180,23 @@ impl crate::game::ClientGame<'_> {
         sunrise_hooks::engine::ended(&Ended::new(reason, key, by));
         if reason.contains("SUNRISE_MOD_SYNC_DONE") {
             if let Some(server) = self.client.last_connection.clone() {
-                log::info!("Sunrise: mod sync complete, reconnecting to {}", server.address);
-                self.client.pending_retry = Some(Retry::Now(server));
-                return;
+                if self.client.mod_sync_retried_address.as_deref() != Some(server.address.as_str())
+                {
+                    log::info!(
+                        "Sunrise: mod sync complete, reconnecting to {}",
+                        server.address
+                    );
+                    self.client.mod_sync_retried_address = Some(server.address.clone());
+                    self.client.pending_retry = Some(Retry::Now(server));
+                    return;
+                }
+                log::warn!(
+                    "Sunrise: mod sync already retried for {}, stopping auto-reconnect",
+                    server.address
+                );
             }
         }
+        self.client.mod_sync_retried_address = None;
         self.client.pending_retry = sunrise_hooks::engine::retry();
         if self.client.pending_retry.is_none() {
             self.client.last_connection = None;
@@ -161,6 +208,7 @@ impl crate::game::ClientGame<'_> {
         if !self.client.connection_open {
             return;
         }
+        self.client.mod_sync_retried_address = None;
         sunrise_hooks::engine::joined();
     }
     /// The open network connection closes without being lost (`Hooks::left`). Nothing when
@@ -170,6 +218,7 @@ impl crate::game::ClientGame<'_> {
             return;
         }
         self.client.last_connection = None;
+        self.client.mod_sync_retried_address = None;
         sunrise_hooks::engine::left(how);
     }
     /// A connection to `address` as `name` starts over the network (`Hooks::connecting`). One
@@ -179,6 +228,9 @@ impl crate::game::ClientGame<'_> {
         self.connection_left(Left::Disconnected);
         self.client.pending_retry = None;
         self.client.retry_due = None;
+        if self.client.mod_sync_retried_address.as_deref() != Some(address) {
+            self.client.mod_sync_retried_address = None;
+        }
         let server = Server::new(address, name, lan);
         sunrise_hooks::engine::connecting(&server);
         self.client.last_connection = Some(server);

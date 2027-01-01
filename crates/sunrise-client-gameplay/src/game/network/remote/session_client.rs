@@ -48,6 +48,23 @@ impl crate::game::ClientGame<'_> {
                 sunrise_hooks::connection::By::Client,
             ),
         }
+        let mod_sync_retrying = reason
+            .as_ref()
+            .is_some_and(|r| r.plain().contains("SUNRISE_MOD_SYNC_DONE"))
+            && self.client.pending_retry.is_some();
+        if mod_sync_retrying {
+            if let Some(dir) = sunrise_gameplay_common::game::options_path()
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+            {
+                self.client.settings.mods =
+                    sunrise_client::mod_list::ModList::load(&sunrise_level::logging::shared_dir(
+                        dir,
+                    ));
+            }
+        } else {
+            self.restore_server_session_profile();
+        }
         self.clear_waypoints();
         self.hud_disconnected();
         self.reset_server_debug_lines();
