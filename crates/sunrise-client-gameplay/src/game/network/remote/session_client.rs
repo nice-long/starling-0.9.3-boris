@@ -57,10 +57,9 @@ impl crate::game::ClientGame<'_> {
                 .parent()
                 .filter(|p| !p.as_os_str().is_empty())
             {
-                self.client.settings.mods =
-                    sunrise_client::mod_list::ModList::load(&sunrise_level::logging::shared_dir(
-                        dir,
-                    ));
+                self.client.settings.mods = sunrise_client::mod_list::ModList::load(
+                    &sunrise_level::logging::shared_dir(dir),
+                );
             }
         } else {
             self.restore_server_session_profile();

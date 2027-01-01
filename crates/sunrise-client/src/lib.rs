@@ -6,9 +6,9 @@
 #![forbid(unsafe_code)]
 
 #[cfg(feature = "client")]
-pub mod server_session_profile;
-#[cfg(feature = "client")]
 pub mod server_mod_cache;
+#[cfg(feature = "client")]
+pub mod server_session_profile;
 
 #[cfg(test)]
 mod_platform::__install_engine_test_platform!();

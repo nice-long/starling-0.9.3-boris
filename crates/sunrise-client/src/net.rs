@@ -279,7 +279,8 @@ impl Event {
             | Self::Reconfigured { .. }
             | Self::Features(_)
             | Self::FarTerrain(_)
-            | Self::CustomBooks | Self::ModDownloadAllowed(_)
+            | Self::CustomBooks
+            | Self::ModDownloadAllowed(_)
             | Self::QuietCommands
             | Self::DecodeError(_)
             | Self::Disconnected { .. } => false,
@@ -313,7 +314,11 @@ impl Event {
             Self::FinishConfiguration(task) => task.owned_bytes(),
             Self::Configuration(task) => task.owned_bytes(),
             Self::Cookie(task) => size_of::<CookieTask>() + task.cookie.owned_bytes(),
-            Self::QuietCommands | Self::CustomBooks | Self::ModDownloadAllowed(_) | Self::ClearDialog | Self::PackPop(_) => 0,
+            Self::QuietCommands
+            | Self::CustomBooks
+            | Self::ModDownloadAllowed(_)
+            | Self::ClearDialog
+            | Self::PackPop(_) => 0,
             Self::FarTerrain(crate::lod_net::Offer {
                 distance: _,
                 in_flight: _,
@@ -2378,8 +2383,8 @@ fn mod_sync_manifest_changed(home: &std::path::Path, hashes: &[String]) -> bool 
     if hashes.is_empty() {
         return false;
     }
-    let prev = crate::server_mod_cache::load_server_manifest(home, "last_server")
-        .unwrap_or_default();
+    let prev =
+        crate::server_mod_cache::load_server_manifest(home, "last_server").unwrap_or_default();
     prev != hashes
 }
 
@@ -2547,7 +2552,9 @@ fn configure(
                                 mod_sync_current = Some((next, Vec::new()));
                                 reply(cfg::Serverbound::CustomPayload(cfg::CustomPayload {
                                     channel: mod_download::REQ_CHANNEL.into(),
-                                    data: mod_download::encode_req(&SyncRequest::GetMod { id: req_id }),
+                                    data: mod_download::encode_req(&SyncRequest::GetMod {
+                                        id: req_id,
+                                    }),
                                 }))?;
                             } else if mod_sync_manifest_changed(&home, &mod_sync_hashes) {
                                 let _ = crate::server_mod_cache::save_server_manifest(
@@ -2562,12 +2569,15 @@ fn configure(
                                     &mod_sync_ids,
                                     false,
                                 ) {
-                                    log::warn!("Sunrise: failed to save server session profile: {e}");
+                                    log::warn!(
+                                        "Sunrise: failed to save server session profile: {e}"
+                                    );
                                 }
-                                let _ = reply(cfg::Serverbound::CustomPayload(cfg::CustomPayload {
-                                    channel: mod_download::REQ_CHANNEL.into(),
-                                    data: mod_download::encode_req(&SyncRequest::Done),
-                                }));
+                                let _ =
+                                    reply(cfg::Serverbound::CustomPayload(cfg::CustomPayload {
+                                        channel: mod_download::REQ_CHANNEL.into(),
+                                        data: mod_download::encode_req(&SyncRequest::Done),
+                                    }));
                                 return Err(Reason::plain("SUNRISE_MOD_SYNC_DONE"));
                             } else {
                                 reply(cfg::Serverbound::CustomPayload(cfg::CustomPayload {
@@ -2576,7 +2586,12 @@ fn configure(
                                 }))?;
                             }
                         }
-                        SyncData::Chunk { id: chunk_id, offset: _, data, eof } => {
+                        SyncData::Chunk {
+                            id: chunk_id,
+                            offset: _,
+                            data,
+                            eof,
+                        } => {
                             let finished = if let Some((offer, buf)) = mod_sync_current.as_mut() {
                                 if offer.id == chunk_id {
                                     buf.extend_from_slice(&data);
@@ -2601,7 +2616,9 @@ fn configure(
                                     mod_sync_current = Some((next, Vec::new()));
                                     reply(cfg::Serverbound::CustomPayload(cfg::CustomPayload {
                                         channel: mod_download::REQ_CHANNEL.into(),
-                                        data: mod_download::encode_req(&SyncRequest::GetMod { id: req_id }),
+                                        data: mod_download::encode_req(&SyncRequest::GetMod {
+                                            id: req_id,
+                                        }),
                                     }))?;
                                 } else if mod_sync_downloaded
                                     || mod_sync_manifest_changed(&home, &mod_sync_hashes)
@@ -2622,10 +2639,12 @@ fn configure(
                                             "Sunrise: failed to save server session profile: {e}"
                                         );
                                     }
-                                    let _ = reply(cfg::Serverbound::CustomPayload(cfg::CustomPayload {
-                                        channel: mod_download::REQ_CHANNEL.into(),
-                                        data: mod_download::encode_req(&SyncRequest::Done),
-                                    }));
+                                    let _ = reply(cfg::Serverbound::CustomPayload(
+                                        cfg::CustomPayload {
+                                            channel: mod_download::REQ_CHANNEL.into(),
+                                            data: mod_download::encode_req(&SyncRequest::Done),
+                                        },
+                                    ));
                                     return Err(Reason::plain("SUNRISE_MOD_SYNC_DONE"));
                                 } else {
                                     reply(cfg::Serverbound::CustomPayload(cfg::CustomPayload {
@@ -2635,8 +2654,13 @@ fn configure(
                                 }
                             }
                         }
-                        SyncData::Error { id: err_id, message } => {
-                            return Err(Reason::plain(format!("mod sync failed for {err_id}: {message}")));
+                        SyncData::Error {
+                            id: err_id,
+                            message,
+                        } => {
+                            return Err(Reason::plain(format!(
+                                "mod sync failed for {err_id}: {message}"
+                            )));
                         }
                     }
                 }
@@ -2828,7 +2852,9 @@ fn brand_event(payload: &cfg::CustomPayload) -> Option<Event> {
             .map(Event::Brand),
         sunrise_protocol::quiet::CHANNEL => Some(Event::QuietCommands),
         sunrise_protocol::custom_book::CHANNEL => Some(Event::CustomBooks),
-        sunrise_protocol::mod_download::CHANNEL => sunrise_protocol::mod_download::decode(&payload.data).map(Event::ModDownloadAllowed),
+        sunrise_protocol::mod_download::CHANNEL => {
+            sunrise_protocol::mod_download::decode(&payload.data).map(Event::ModDownloadAllowed)
+        }
         crate::lod_net::CHANNEL => {
             crate::lod_net::Offer::decode(&payload.data).map(Event::FarTerrain)
         }
