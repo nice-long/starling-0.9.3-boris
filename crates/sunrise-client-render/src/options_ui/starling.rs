@@ -446,59 +446,63 @@ pub(super) fn native_game_page_rows(s: &Settings) -> Vec<Row> {
         rows.push(Row::Header("sunrise.mods.empty"));
         return rows;
     }
-    let mods = s.mods.installed.iter().enumerate().filter(|(_, installed)| {
-        installed.id != "dynamic_lights"
-    }).map(|(i, installed)| {
-        let on = s.mods.is_on(i);
-        let not_built = installed.problem.as_deref() == Some(crate::mod_list::NOT_BUILT);
-        let compiled_here = not_built && installed.native.is_some();
-        let chosen_box = installed.native.is_some() && !installed.id.is_empty();
-        let mut label = if chosen_box {
-            let tick = if on { '\u{2611}' } else { '\u{2610}' };
-            Text::literal(format!("{tick} {}", installed.title))
-        } else {
-            Text::literal(format!("{}: ", installed.title)).append(on_off(on))
-        };
-        if not_built {
-            if !compiled_here {
-                label = label.append(tr("sunrise.mods.not_built"));
+    let mods = s
+        .mods
+        .installed
+        .iter()
+        .enumerate()
+        .filter(|(_, installed)| installed.id != "dynamic_lights")
+        .map(|(i, installed)| {
+            let on = s.mods.is_on(i);
+            let not_built = installed.problem.as_deref() == Some(crate::mod_list::NOT_BUILT);
+            let compiled_here = not_built && installed.native.is_some();
+            let chosen_box = installed.native.is_some() && !installed.id.is_empty();
+            let mut label = if chosen_box {
+                let tick = if on { '\u{2611}' } else { '\u{2610}' };
+                Text::literal(format!("{tick} {}", installed.title))
+            } else {
+                Text::literal(format!("{}: ", installed.title)).append(on_off(on))
+            };
+            if not_built {
+                if !compiled_here {
+                    label = label.append(tr("sunrise.mods.not_built"));
+                }
+            } else if installed.problem.is_some() {
+                label = label.append(tr("sunrise.mods.stopped"));
+            } else if installed.dev {
+                label = label.append(tr("sunrise.mods.dev"));
             }
-        } else if installed.problem.is_some() {
-            label = label.append(tr("sunrise.mods.stopped"));
-        } else if installed.dev {
-            label = label.append(tr("sunrise.mods.dev"));
-        }
-        let dead = installed.dev || installed.id.is_empty();
-        // Beside it: a warning, as Java's, for a native mod chosen and not in this game (nothing
-        // to press: Compile is the page's), Settings for one in it that has settings.
-        let side = if compiled_here {
-            on.then(|| {
-                let said = if plays_next_start(s, &installed.id) {
-                    Text::literal(lang::get("starling.mods.native.next_start"))
-                } else {
-                    Text::literal(format!(
-                        "\u{a7}e\u{26a0} {}",
-                        lang::get("starling.mods.native.not_compiled")
-                    ))
-                };
-                inactive(button(0.0, 0.0, 150.0, said, Act::ModSettings(i)))
-            })
-        } else {
-            (installed.native.as_ref())
-                .is_some_and(|page| !page.settings.is_empty())
-                .then(|| {
-                    let settings = tr("sunrise.mods.settings");
-                    button(0.0, 0.0, 150.0, settings, Act::ModSettings(i))
+            let dead = installed.dev || installed.id.is_empty();
+            // Beside it: a warning, as Java's, for a native mod chosen and not in this game (nothing
+            // to press: Compile is the page's), Settings for one in it that has settings.
+            let side = if compiled_here {
+                on.then(|| {
+                    let said = if plays_next_start(s, &installed.id) {
+                        Text::literal(lang::get("starling.mods.native.next_start"))
+                    } else {
+                        Text::literal(format!(
+                            "\u{a7}e\u{26a0} {}",
+                            lang::get("starling.mods.native.not_compiled")
+                        ))
+                    };
+                    inactive(button(0.0, 0.0, 150.0, said, Act::ModSettings(i)))
                 })
-        };
-        if let Some(side) = side {
-            let toggle = button(0.0, 0.0, 150.0, label, Act::ToggleMod(i));
-            Row::Buttons(if dead { inactive(toggle) } else { toggle }, Some(side))
-        } else {
-            let widget = button(0.0, 0.0, 310.0, label, Act::ToggleMod(i));
-            Row::Buttons(if dead { inactive(widget) } else { widget }, None)
-        }
-    });
+            } else {
+                (installed.native.as_ref())
+                    .is_some_and(|page| !page.settings.is_empty())
+                    .then(|| {
+                        let settings = tr("sunrise.mods.settings");
+                        button(0.0, 0.0, 150.0, settings, Act::ModSettings(i))
+                    })
+            };
+            if let Some(side) = side {
+                let toggle = button(0.0, 0.0, 150.0, label, Act::ToggleMod(i));
+                Row::Buttons(if dead { inactive(toggle) } else { toggle }, Some(side))
+            } else {
+                let widget = button(0.0, 0.0, 310.0, label, Act::ToggleMod(i));
+                Row::Buttons(if dead { inactive(widget) } else { widget }, None)
+            }
+        });
     rows.extend(mods);
     rows
 }

@@ -226,15 +226,15 @@ mod tests {
         }
         sources.extend([
             Source {
-                at: camera + DVec3::X * 96.0,
+                at: camera + DVec3::X * REACH,
                 level: 14,
             },
             Source {
-                at: camera - DVec3::X * 96.0,
+                at: camera - DVec3::X * REACH,
                 level: 15,
             },
             Source {
-                at: camera + DVec3::X * 96.0001,
+                at: camera + DVec3::X * (REACH + 0.0001),
                 level: 15,
             },
             Source {
@@ -249,7 +249,7 @@ mod tests {
         let reference = |input: &[Source], camera: DVec3| {
             let mut selected: Vec<_> = input
                 .iter()
-                .filter(|s| s.level > 0 && s.at.distance_squared(camera) <= 96.0 * 96.0)
+                .filter(|s| s.level > 0 && s.at.distance_squared(camera) <= REACH * REACH)
                 .collect();
             selected.sort_by(|a, b| {
                 a.at.distance_squared(camera)
@@ -282,9 +282,9 @@ mod tests {
         let sources: Vec<_> = (0..40)
             .map(|i| Source {
                 at: if i % 2 == 0 {
-                    DVec3::X * 96.0
+                    DVec3::X * REACH
                 } else {
-                    -DVec3::X * 96.0
+                    -DVec3::X * REACH
                 },
                 level: (i % 15 + 1) as u8,
             })
@@ -296,7 +296,11 @@ mod tests {
             assert_eq!(
                 *light,
                 [
-                    if i % 2 == 0 { 96.0 } else { -96.0 },
+                    if i % 2 == 0 {
+                        REACH as f32
+                    } else {
+                        -(REACH as f32)
+                    },
                     0.0,
                     0.0,
                     (i % 15 + 1) as f32

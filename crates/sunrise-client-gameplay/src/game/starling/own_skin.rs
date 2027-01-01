@@ -206,11 +206,7 @@ impl crate::game::ClientGame<'_> {
             let file = Self::player_dir().join("assets/skins/elyby.json");
             self.client.own_skin.elyby.keep_in(file);
         }
-        *self
-            .client
-            .own_skin
-            .elyby_on
-            .get_or_insert(true)
+        *self.client.own_skin.elyby_on.get_or_insert(true)
     }
 
     /// `name`'s skin on Ely.by, where Skin Customization has Ely.by Skins on and it answered.

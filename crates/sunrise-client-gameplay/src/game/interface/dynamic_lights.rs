@@ -186,26 +186,25 @@ impl ClientGame<'_> {
                 (level > 0).then_some(Source { at: pos, level })
             });
 
-        let dropped = self
-            .common
-            .entities
-            .dropped
-            .iter()
-            .filter_map(|dropped| {
-                let at = dropped.previous.lerp(dropped.core.position, alpha);
-                let pos = DVec3::new(at.x, at.y + 0.25, at.z);
-                if pos.distance_squared(camera) > reach_sq {
-                    return None;
-                }
-                let (level, _) = brighter(
-                    lum,
-                    [Some(&*dropped.stack.item), None],
-                    self.dropped_item_is_on_fire(dropped),
-                );
-                (level > 0).then_some(Source { at: pos, level })
-            });
+        let dropped = self.common.entities.dropped.iter().filter_map(|dropped| {
+            let at = dropped.previous.lerp(dropped.core.position, alpha);
+            let pos = DVec3::new(at.x, at.y + 0.25, at.z);
+            if pos.distance_squared(camera) > reach_sq {
+                return None;
+            }
+            let (level, _) = brighter(
+                lum,
+                [Some(&*dropped.stack.item), None],
+                self.dropped_item_is_on_fire(dropped),
+            );
+            (level > 0).then_some(Source { at: pos, level })
+        });
 
-        dynamic_light::select_iter(player.into_iter().chain(mobs).chain(dropped), camera, &mut out);
+        dynamic_light::select_iter(
+            player.into_iter().chain(mobs).chain(dropped),
+            camera,
+            &mut out,
+        );
         self.client.dynamic_lights = out;
     }
 }

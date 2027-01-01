@@ -46,7 +46,8 @@ impl crate::game::ClientGame<'_> {
             .iter()
             .filter(|(_, line)| {
                 let key = line.split_once("]: ").map_or(line.as_str(), |(_, msg)| msg);
-                !line.contains("symphonia_format_ogg") && counts.get(key).copied().unwrap_or(0) <= 10
+                !line.contains("symphonia_format_ogg")
+                    && counts.get(key).copied().unwrap_or(0) <= 10
             })
             .collect();
         if lines.is_empty() {

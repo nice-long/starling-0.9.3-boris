@@ -107,9 +107,8 @@ impl crate::game::ServerGame<'_> {
         };
         let vein = cap > 0 && self.common.is_dedicated_server() && self.server_acting_sneak();
         let had_tool = self.common.inventory[self.common.selected].is_some();
-        let broke = self.with_player_actor(|game| {
-            game.break_block_as_player(pos, collect.as_deref_mut())
-        })?;
+        let broke =
+            self.with_player_actor(|game| game.break_block_as_player(pos, collect.as_deref_mut()))?;
         if !broke || !vein {
             return Ok(broke);
         }
@@ -121,8 +120,8 @@ impl crate::game::ServerGame<'_> {
                 for dy in -1..=1 {
                     for dz in -1..=1 {
                         let next = [x + dx, y + dy, z + dz];
-                        let tool_gone = had_tool
-                            && self.common.inventory[self.common.selected].is_none();
+                        let tool_gone =
+                            had_tool && self.common.inventory[self.common.selected].is_none();
                         if count >= cap || tool_gone {
                             break 'vein;
                         }
