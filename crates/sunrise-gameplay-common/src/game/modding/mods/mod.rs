@@ -917,7 +917,7 @@ pub(in crate::game) fn content_overlay_with_refusals(
     let mut known = None;
     let mut mods: Vec<ContentMod> = Vec::new();
     let mut content_mods = Vec::new();
-    let announce = !sunrise_protocol::mod_list::is_set();
+    let announce = true;
     let mut announced: Vec<_> = sources
         .native
         .built()
