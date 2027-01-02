@@ -2582,7 +2582,7 @@ fn configure(
                                         channel: mod_download::REQ_CHANNEL.into(),
                                         data: mod_download::encode_req(&SyncRequest::Done),
                                     }));
-                                return Err(Reason::plain("SUNRISE_MOD_SYNC_DONE"));
+                                return Err(Reason::plain("Server mods synced. Please close and reopen Starling to apply them."));
                             } else {
                                 reply(cfg::Serverbound::CustomPayload(cfg::CustomPayload {
                                     channel: mod_download::REQ_CHANNEL.into(),
@@ -2649,7 +2649,7 @@ fn configure(
                                             data: mod_download::encode_req(&SyncRequest::Done),
                                         },
                                     ));
-                                    return Err(Reason::plain("SUNRISE_MOD_SYNC_DONE"));
+                                    return Err(Reason::plain("Server mods synced. Please close and reopen Starling to apply them."));
                                 } else {
                                     reply(cfg::Serverbound::CustomPayload(cfg::CustomPayload {
                                         channel: mod_download::REQ_CHANNEL.into(),
