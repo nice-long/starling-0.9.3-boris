@@ -429,7 +429,12 @@ impl crate::game::ClientGame<'_> {
                 }
             }
         }
-        self.common.mods.selected = sunrise_mod_package::selection::content_packages(
+        let cache_dir = sunrise_client::server_mod_cache::cache_dir(&cache_home);
+        let mut deduped = std::collections::BTreeMap::<
+            String,
+            sunrise_mod_package::selection::SelectedPackage,
+        >::new();
+        for pkg in sunrise_mod_package::selection::content_packages(
             &sunrise_gameplay_common::game::game_dir(),
             &enabled,
             &dev_with_cached,
@@ -442,8 +447,18 @@ impl crate::game::ClientGame<'_> {
                 .built()
                 .iter()
                 .any(|built| built.id == p.package.manifest.id)
-        })
-        .collect();
+        }) {
+            let id = pkg.package.manifest.id.clone();
+            let is_cached = pkg.path.starts_with(&cache_dir);
+            if let Some(existing) = deduped.get(&id) {
+                if is_cached && !existing.path.starts_with(&cache_dir) {
+                    deduped.insert(id, pkg);
+                }
+            } else {
+                deduped.insert(id, pkg);
+            }
+        }
+        self.common.mods.selected = deduped.into_values().collect();
         self.common.mods.refused = Default::default();
         let mod_sources = self.common.mods.clone();
         let (selected, server) = (
