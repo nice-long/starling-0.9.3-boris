@@ -247,6 +247,12 @@ impl crate::game::ClientGame<'_> {
             self.client.retry_due = None;
             return Ok(());
         }
+        if self.client.pack_reload.0.is_some()
+            || self.client.pending_pack_reload
+            || self.common.rest_loader.is_some()
+        {
+            return Ok(());
+        }
         let answer = match self.client.retry_due.take() {
             Some(server) => Some(Retry::Now(server)),
             None => sunrise_hooks::engine::retry(),
