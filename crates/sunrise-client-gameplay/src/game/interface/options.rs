@@ -219,21 +219,6 @@ impl crate::game::ClientGame<'_> {
     /// were opened: the recipe book's settings, World Options, the title or
     /// the pause menu.
     pub fn leave_options(&mut self) {
-        // Opened from a world's Edit World (Mod button): back to that world's Edit World.
-        if let Some(folder) = sunrise_client::title::take_world_mods_pending()
-            && let Some(title) = self.client.title.0.as_mut()
-            && let Some(world) = sunrise_client::title::list_worlds(&title.saves)
-                .into_iter()
-                .find(|w| w.folder == folder)
-        {
-            let name = world.name.clone();
-            title.set_mode(sunrise_client::title::Mode::Edit {
-                world,
-                name,
-                focused: false,
-                adopt_regions: false,
-            });
-        }
         if let Some(crate::game::client_side::ParentScreen::Mod(parent_mod)) =
             self.client.screen_parent_stack.pop()
         {

@@ -182,8 +182,9 @@ fn world_dir(folder: &str) -> PathBuf {
 }
 
 /// The content mods world `folder` plays with, when it says.
-pub(super) fn recorded(folder: &str) -> Option<BTreeSet<String>> {
-    read_set(&world_dir(folder).join(WORLD_FILE))
+pub(super) fn recorded(_folder: &str) -> Option<BTreeSet<String>> {
+    // Every world plays with the mods turned on in Options > Mods.
+    None
 }
 
 fn read_set(path: &Path) -> Option<BTreeSet<String>> {
@@ -230,10 +231,15 @@ pub(super) fn entry(folder: &str) -> Entry {
         return Entry::Open;
     }
     let kept = recorded(folder);
+    if kept.is_none() {
+        // Per-world mod sets were removed (`recorded` always returns None): every world opens
+        // directly with the mods already running in this process instead of restarting Starling.
+        return Entry::Open;
+    }
     let running = running();
     let set = kept
         .clone()
-        .unwrap_or_default();
+        .unwrap_or_else(|| world_default(enabled(), &loaded(), &running));
     let code = mod_api::__private::installed_code_ids()
         .map(str::to_owned)
         .collect();
@@ -506,6 +512,20 @@ mod tests {
             world_default(probe_and_create, &set(&[]), &set(&[])),
             set(&["create", "probe"])
         );
+    }
+
+    /// A world without a recorded per-world mod set opens immediately with the running mods
+    /// instead of restarting Starling even if Options > Mods differs from `running`.
+    #[test]
+    fn a_world_without_a_recorded_set_opens_without_restarting() {
+        let old_enabled = enabled();
+        let old_running = running();
+        set_enabled(set(&["some_mod"]));
+        set_running(set(&[]));
+        let result = entry("any_world");
+        set_enabled(old_enabled);
+        set_running(old_running);
+        assert_eq!(result, Entry::Open);
     }
 
     #[test]

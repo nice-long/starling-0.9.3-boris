@@ -39,7 +39,7 @@ impl crate::game::ClientGame<'_> {
             Action::Credits => {
                 self.open_options_at(true, sunrise_client::options_ui::Page::Credits)
             }
-            Action::Mods => self.open_options_at(true, if sunrise_client::title::world_mods_pending().is_some() { sunrise_client::options_ui::Page::NativeGame } else { sunrise_client::options_ui::Page::Mods }),
+            Action::Mods => self.open_options_at(true, sunrise_client::options_ui::Page::Mods),
             Action::OpenUri(uri) => packs::open_uri(&uri),
             Action::CopyText(text) => {
                 use sunrise_client::clipboard::Clipboard;
@@ -99,6 +99,7 @@ impl crate::game::ClientGame<'_> {
         creative: bool,
         create: Option<&sunrise_sim::world_options::WorldOptions>,
     ) -> Result<()> {
+        self.restore_server_session_profile();
         // openWorldLoadLevelData: an existing world whose level data does not read opens
         // RecoverWorldDataScreen instead.
         if create.is_none()
@@ -207,9 +208,6 @@ impl crate::game::ClientGame<'_> {
             }
             self.client.content_record = Some(folder.to_owned());
             world_content::remember_running();
-        }
-        if create.is_some() {
-            self.client.content_record = Some(folder.to_owned());
         }
         sunrise_gameplay_common::game::world_preload::world_data_used();
         if self.defer_world_entry(PendingWorldEntry::Local {
@@ -332,6 +330,7 @@ impl crate::game::ClientGame<'_> {
         self.repro_on_exit();
         self.finish_perf();
         self.connection_left(sunrise_hooks::connection::Left::Quit);
+        self.restore_server_session_profile();
         if self.client.saved_for_exit {
             return Ok(());
         }

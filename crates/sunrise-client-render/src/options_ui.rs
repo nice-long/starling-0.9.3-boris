@@ -1804,8 +1804,6 @@ pub enum OptionsTransition {
 }
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Act {
-    BehaviorMods,
-    ResourcesShaders,
     DiagnosticsExport,
     DiagnosticsOpen,
     DiagnosticsRecord,
@@ -4689,8 +4687,6 @@ impl OptionsUi {
                             self.capture_video_atlas(s);
                         }
                         Act::Done => events.extend(self.done(s)),
-                        Act::BehaviorMods => {}
-                        Act::ResourcesShaders => self.push(Page::Packs),
                         Act::RetryWardrobeSync => self.start_wardrobe_sync(),
                         Act::OpenWardrobeFolder => {
                             self.skin.actions.push(SkinAction::OpenWardrobeFolder)
@@ -6184,10 +6180,6 @@ impl OptionsUi {
                             }
                             self.push(p);
                             self.capture_video_atlas(s);
-                        }
-                        Act::BehaviorMods => {}
-                        Act::ResourcesShaders => {
-                            self.push(Page::Packs);
                         }
                         Act::Done => {
                             self.focus = None;

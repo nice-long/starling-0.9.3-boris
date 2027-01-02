@@ -1013,10 +1013,6 @@ impl OptionsUi {
                     } else {
                         label
                     };
-                    if page == Page::NativeGame {
-                        out.push(button(cx - 154.0, h - 54.0, 150.0, tr("Behavior mod"), Act::BehaviorMods));
-                        out.push(button(cx + 4.0, h - 54.0, 150.0, tr("Resources + shader"), Act::ResourcesShaders));
-                    }
                     out.push(button(cx - 154.0, h - 27.0, open_w, tr(label), act));
                     out.push(button(cx + 4.0, h - 27.0, 150.0, tr(done_label), Act::Done));
                 } else {

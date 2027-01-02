@@ -147,14 +147,12 @@ impl crate::game::ClientGame<'_> {
         {
             elyby.push((local, textures));
         }
-        if !online_mode {
-            for (uuid, name) in &names {
-                if has_skin(*uuid) || elyby.iter().any(|(u, _)| u == uuid) {
-                    continue;
-                }
-                if let Some(textures) = self.elyby_textures(name) {
-                    elyby.push((*uuid, textures));
-                }
+        for (uuid, name) in &names {
+            if has_skin(*uuid) || elyby.iter().any(|(u, _)| u == uuid) {
+                continue;
+            }
+            if let Some(textures) = self.elyby_textures(name) {
+                elyby.push((*uuid, textures));
             }
         }
         let mut skins = HashMap::new();

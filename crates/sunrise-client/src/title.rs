@@ -204,9 +204,6 @@ pub enum Mode {
         focus: u8,
         options: WorldOptions,
     },
-    WorldMods {
-        world: WorldEntry,
-    },
     Edit {
         world: WorldEntry,
         name: String,
@@ -323,23 +320,6 @@ pub enum Mode {
     /// `BanNoticeScreens`: a ConfirmLinkScreen `Gui.addInitialScreens` queued.
     BanNotice(crate::ban_notice::Notice),
 }
-/// The world whose Edit World's Mod button opened the mods page (read by the game).
-static WORLD_MODS_FOLDER: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
-
-pub fn set_world_mods_pending(folder: String) {
-    if let Ok(mut g) = WORLD_MODS_FOLDER.lock() {
-        *g = Some(folder);
-    }
-}
-
-pub fn world_mods_pending() -> Option<String> {
-    WORLD_MODS_FOLDER.lock().ok().and_then(|g| g.clone())
-}
-
-pub fn take_world_mods_pending() -> Option<String> {
-    WORLD_MODS_FOLDER.lock().ok().and_then(|mut g| g.take())
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
     None,
@@ -671,7 +651,6 @@ impl Mode {
     pub fn id(&self) -> &'static str {
         match self {
             Self::Main => "title",
-            Self::WorldMods { .. } => "world_mods",
             Self::Realms(_) => "realms",
             Self::Select { .. } => "world_select",
             Self::Create { .. } => "world_create",
@@ -1936,7 +1915,6 @@ impl Title {
             Mode::Edit { .. } => {
                 ScreenInfo::new("edit_world", get("selectWorld.edit.title", "Edit World"))
             }
-            Mode::WorldMods { .. } => ScreenInfo::new("world_mods", "Behavior mod".to_owned()),
             // EditWorldScreen.makeBackupAndShowToast: a GenericWaitingScreen.
             Mode::Backup { .. } => ScreenInfo::new(
                 "backup",
@@ -2765,10 +2743,6 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
                     self.last_world_click = None;
                 }
                 Action::None
-            }
-            (Mode::Edit { world, .. }, Some(50)) => {
-                set_world_mods_pending(world.folder.clone());
-                Action::Mods
             }
             (Mode::Edit { world, name, .. }, Some(id @ (30..=36))) => {
                 let world = world.clone();
@@ -3936,10 +3910,6 @@ Would you like to enable the Narrator or visit the Accessibility Settings?",
             // OptimizeWorldScreen: `shouldCloseOnEsc` is false; the Backup wait takes no input.
             Mode::Backup { .. } | Mode::Optimize { .. } => {}
             Mode::MissingMods { .. } => self.leave_closed_for_missing_mods(),
-            Mode::WorldMods { world } => {
-                let name = world.name.clone();
-                self.edit_world(name, world.clone())
-            }
             // BackupConfirmScreen.keyPressed: Escape runs `onCancel`, the Edit World screen again.
             Mode::OptimizeConfirm { world, name, .. } | Mode::AdoptBiomeRegions { world, name } => {
                 self.edit_world(name.clone(), world.clone())

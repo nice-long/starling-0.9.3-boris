@@ -57,7 +57,24 @@ pub fn prepare() -> Startup {
         // The process has no command line: `sunrise-args.txt`'s, read by `android::main`.
         #[cfg(target_os = "android")]
         command.args(crate::android::args());
-        let launch = LaunchArguments::for_command(&command)?;
+        let mut launch = LaunchArguments::for_command(&command)?;
+        #[cfg(feature = "client")]
+        if launch.installation_side() != sunrise_mod_package::manifest::Side::Server
+            && !launch.is_information_request()
+        {
+            if let Ok(hashes) = crate::server_mod_cache::load_server_manifest(
+                &launch.context.home,
+                "last_server",
+            ) {
+                for hash in hashes {
+                    let path =
+                        crate::server_mod_cache::cache_path(&launch.context.home, &hash);
+                    if path.is_file() && !launch.context.dev_mods.contains(&path) {
+                        launch.context.dev_mods.push(path);
+                    }
+                }
+            }
+        }
         let options = game::Options::validate(launch.clone())?;
         Ok((launch, options))
     })();

@@ -1025,7 +1025,7 @@ impl Loading {
             Action::Credits => self.open_menu_options(Page::Credits),
             Action::Mods => {
                 list_menu_mods(&mut self.settings.mods);
-                self.open_menu_options(if sunrise_client::title::world_mods_pending().is_some() { Page::NativeGame } else { Page::Mods });
+                self.open_menu_options(Page::Mods);
             }
             Action::OpenUri(uri) => super::packs::open_uri(&uri),
             Action::CopyText(text) => {

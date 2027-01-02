@@ -172,6 +172,7 @@ pub enum Event {
     QuietCommands,
     /// The server supports private custom recipe-book synchronization.
     CustomBooks,
+    ModDownloadAllowed(bool),
     /// The server samples far terrain for this client (`lod_net`).
     FarTerrain(crate::lod_net::Offer),
     /// ClientConfigurationPacketListenerImpl.handleEnabledFeatures.
@@ -279,6 +280,7 @@ impl Event {
             | Self::Features(_)
             | Self::FarTerrain(_)
             | Self::CustomBooks
+            | Self::ModDownloadAllowed(_)
             | Self::QuietCommands
             | Self::DecodeError(_)
             | Self::Disconnected { .. } => false,
@@ -312,7 +314,11 @@ impl Event {
             Self::FinishConfiguration(task) => task.owned_bytes(),
             Self::Configuration(task) => task.owned_bytes(),
             Self::Cookie(task) => size_of::<CookieTask>() + task.cookie.owned_bytes(),
-            Self::QuietCommands | Self::CustomBooks | Self::ClearDialog | Self::PackPop(_) => 0,
+            Self::QuietCommands
+            | Self::CustomBooks
+            | Self::ModDownloadAllowed(_)
+            | Self::ClearDialog
+            | Self::PackPop(_) => 0,
             Self::FarTerrain(crate::lod_net::Offer {
                 distance: _,
                 in_flight: _,
@@ -2373,6 +2379,15 @@ fn receive_application(
     }
 }
 
+fn mod_sync_manifest_changed(home: &std::path::Path, hashes: &[String]) -> bool {
+    if hashes.is_empty() {
+        return false;
+    }
+    let prev =
+        crate::server_mod_cache::load_server_manifest(home, "last_server").unwrap_or_default();
+    prev != hashes
+}
+
 /// The configuration phase: registries, tags and known packs until the
 /// server finishes it (ClientConfigurationPacketListenerImpl).
 fn configure(
@@ -2420,6 +2435,13 @@ fn configure(
         items: resources,
         block_state_count: inventory.block_state_count,
     };
+    let mut mod_sync_hashes: Vec<String> = Vec::new();
+    let mut mod_sync_ids: Vec<String> = Vec::new();
+    let mut mod_sync_queue: std::collections::VecDeque<sunrise_protocol::mod_download::ModOffer> =
+        std::collections::VecDeque::new();
+    let mut mod_sync_current: Option<(sunrise_protocol::mod_download::ModOffer, Vec<u8>)> = None;
+    let mut mod_sync_downloaded = false;
+
     // Nothing goes out before the server has spoken on the channel (its Query or Offer) or
     // named itself Sunrise by brand: a vanilla server is sent what vanilla's client sends,
     // whatever mods are installed.
@@ -2506,6 +2528,146 @@ fn configure(
                 custom_registries
                     .accept_chunk(&p.data)
                     .map_err(Reason::plain)?;
+            }
+            cfg::Clientbound::CustomPayload(p)
+                if p.channel == sunrise_protocol::mod_download::DATA_CHANNEL =>
+            {
+                use sunrise_protocol::mod_download::{self, SyncData, SyncRequest};
+                let home = sunrise_level::logging::game_home();
+                if let Some(msg) = mod_download::decode_data(&p.data) {
+                    match msg {
+                        SyncData::Manifest(offers) => {
+                            mod_sync_hashes = offers.iter().map(|o| o.sha256.clone()).collect();
+                            mod_sync_ids = offers.iter().map(|o| o.id.clone()).collect();
+                            mod_sync_queue.clear();
+                            mod_sync_current = None;
+                            mod_sync_downloaded = false;
+                            for offer in offers {
+                                if !crate::server_mod_cache::has_cached(&home, &offer.sha256) {
+                                    mod_sync_queue.push_back(offer);
+                                }
+                            }
+                            if let Some(next) = mod_sync_queue.pop_front() {
+                                let req_id = next.id.clone();
+                                mod_sync_current = Some((next, Vec::new()));
+                                reply(cfg::Serverbound::CustomPayload(cfg::CustomPayload {
+                                    channel: mod_download::REQ_CHANNEL.into(),
+                                    data: mod_download::encode_req(&SyncRequest::GetMod {
+                                        id: req_id,
+                                    }),
+                                }))?;
+                            } else if !mod_sync_ids.is_empty() {
+                                log::info!(
+                                    "[mod_sync_dbg] all offered mods cached; changed={} ids={mod_sync_ids:?}",
+                                    mod_sync_manifest_changed(&home, &mod_sync_hashes)
+                                );
+                                let _ = crate::server_mod_cache::save_server_manifest(
+                                    &home,
+                                    "last_server",
+                                    &mod_sync_hashes,
+                                );
+                                let options_dir = sunrise_level::logging::player_dir();
+                                if let Err(e) = crate::server_session_profile::begin_session(
+                                    &home,
+                                    &options_dir,
+                                    &mod_sync_ids,
+                                    false,
+                                ) {
+                                    log::warn!(
+                                        "Sunrise: failed to save server session profile: {e}"
+                                    );
+                                }
+                                let _ =
+                                    reply(cfg::Serverbound::CustomPayload(cfg::CustomPayload {
+                                        channel: mod_download::REQ_CHANNEL.into(),
+                                        data: mod_download::encode_req(&SyncRequest::Done),
+                                    }));
+                                return Err(Reason::plain("Server mods synced. Please close and reopen Starling to apply them."));
+                            } else {
+                                reply(cfg::Serverbound::CustomPayload(cfg::CustomPayload {
+                                    channel: mod_download::REQ_CHANNEL.into(),
+                                    data: mod_download::encode_req(&SyncRequest::Done),
+                                }))?;
+                            }
+                        }
+                        SyncData::Chunk {
+                            id: chunk_id,
+                            offset: _,
+                            data,
+                            eof,
+                        } => {
+                            let finished = if let Some((offer, buf)) = mod_sync_current.as_mut() {
+                                if offer.id == chunk_id {
+                                    buf.extend_from_slice(&data);
+                                }
+                                eof
+                            } else {
+                                false
+                            };
+                            if finished {
+                                if let Some((_offer, bytes)) = mod_sync_current.take() {
+                                    let hash = crate::server_mod_cache::sha256_hex(&bytes);
+                                    let existed = crate::server_mod_cache::has_cached(&home, &hash);
+                                    crate::server_mod_cache::store(&home, &bytes).map_err(|e| {
+                                        Reason::plain(format!("mod cache write failed: {e}"))
+                                    })?;
+                                    if !existed {
+                                        mod_sync_downloaded = true;
+                                    }
+                                }
+                                if let Some(next) = mod_sync_queue.pop_front() {
+                                    let req_id = next.id.clone();
+                                    mod_sync_current = Some((next, Vec::new()));
+                                    reply(cfg::Serverbound::CustomPayload(cfg::CustomPayload {
+                                        channel: mod_download::REQ_CHANNEL.into(),
+                                        data: mod_download::encode_req(&SyncRequest::GetMod {
+                                            id: req_id,
+                                        }),
+                                    }))?;
+                                } else if mod_sync_downloaded
+                                    || mod_sync_manifest_changed(&home, &mod_sync_hashes)
+                                {
+                                    let _ = crate::server_mod_cache::save_server_manifest(
+                                        &home,
+                                        "last_server",
+                                        &mod_sync_hashes,
+                                    );
+                                    let options_dir = sunrise_level::logging::player_dir();
+                                    if let Err(e) = crate::server_session_profile::begin_session(
+                                        &home,
+                                        &options_dir,
+                                        &mod_sync_ids,
+                                        false,
+                                    ) {
+                                        log::warn!(
+                                            "Sunrise: failed to save server session profile: {e}"
+                                        );
+                                    }
+                                    let _ = reply(cfg::Serverbound::CustomPayload(
+                                        cfg::CustomPayload {
+                                            channel: mod_download::REQ_CHANNEL.into(),
+                                            data: mod_download::encode_req(&SyncRequest::Done),
+                                        },
+                                    ));
+                                    return Err(Reason::plain("Server mods synced. Please close and reopen Starling to apply them."));
+                                } else {
+                                    reply(cfg::Serverbound::CustomPayload(cfg::CustomPayload {
+                                        channel: mod_download::REQ_CHANNEL.into(),
+                                        data: mod_download::encode_req(&SyncRequest::Done),
+                                    }))?;
+                                }
+                            }
+                        }
+                        SyncData::Error {
+                            id: err_id,
+                            message,
+                        } => {
+                            return Err(Reason::plain(format!(
+                                "mod sync failed for {err_id}: {message}"
+                            )));
+                        }
+                    }
+                }
             }
             cfg::Clientbound::CustomPayload(p)
                 if p.channel == crate::data_map_net::KNOWN_CHANNEL =>
@@ -2694,6 +2856,9 @@ fn brand_event(payload: &cfg::CustomPayload) -> Option<Event> {
             .map(Event::Brand),
         sunrise_protocol::quiet::CHANNEL => Some(Event::QuietCommands),
         sunrise_protocol::custom_book::CHANNEL => Some(Event::CustomBooks),
+        sunrise_protocol::mod_download::CHANNEL => {
+            sunrise_protocol::mod_download::decode(&payload.data).map(Event::ModDownloadAllowed)
+        }
         crate::lod_net::CHANNEL => {
             crate::lod_net::Offer::decode(&payload.data).map(Event::FarTerrain)
         }

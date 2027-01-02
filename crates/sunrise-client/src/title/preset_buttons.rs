@@ -195,7 +195,6 @@ impl Title {
         let (w, h) = (w.ceil(), h.ceil());
         let b = button;
         match &self.mode {
-            Mode::WorldMods { .. } => Vec::new(),
             Mode::Main => {
                 let mut buttons = self.main_buttons(w, h);
                 // Starling's account, where the game signs in itself: in the top left corner,
@@ -347,14 +346,6 @@ impl Title {
                         &lang::get_or("selectWorld.edit.optimize", "Optimize World"),
                         true,
                         34,
-                    ),
-                    b(
-                        x,
-                        top + 189.0,
-                        200.0,
-                        &lang::get_or("sunrise.world_mods.button", "Mod"),
-                        true,
-                        50,
                     ),
                     b(
                         x,

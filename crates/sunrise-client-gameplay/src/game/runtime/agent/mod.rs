@@ -726,9 +726,6 @@ impl crate::game::ClientGame<'_> {
             } => {
                 json!({ "mode": "edit-world", "folder": world.folder, "fields": { "name": name }, "focus": if *focused { "name" } else { "none" }, "adopt_biome_regions": adopt_regions })
             }
-            Mode::WorldMods { world } => {
-                json!({ "mode": "world-mods", "folder": world.folder })
-            }
             Mode::AdoptBiomeRegions { world, .. } => {
                 json!({ "mode": "adopt-biome-regions", "folder": world.folder, "name": world.name })
             }

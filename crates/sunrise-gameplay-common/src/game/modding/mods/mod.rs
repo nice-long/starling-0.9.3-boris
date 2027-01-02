@@ -917,7 +917,7 @@ pub(in crate::game) fn content_overlay_with_refusals(
     let mut known = None;
     let mut mods: Vec<ContentMod> = Vec::new();
     let mut content_mods = Vec::new();
-    let announce = !sunrise_protocol::mod_list::is_set();
+    let announce = true;
     let mut announced: Vec<_> = sources
         .native
         .built()
@@ -1304,6 +1304,13 @@ pub fn content_root_with(
     register_block_entity_types(overlay.root.prepared(), &overlay.mods)?;
     if overlay.announce {
         sunrise_protocol::mod_list::set_local(overlay.announced);
+        let mod_paths = sources
+            .selected
+            .iter()
+            .filter(|sel| sel.path.is_file())
+            .map(|sel| (sel.package.manifest.id.clone(), sel.path.clone()))
+            .collect();
+        let _ = sunrise_protocol::mod_list::set_local_paths(mod_paths);
     }
     // What every level.dat saved from here on records, and what a world is checked against
     // before it opens (`level_mods`).

@@ -103,6 +103,7 @@ fn uses_registered_payload_codec(channel: &str, play: bool, clientbound: bool) -
         crate::passage_sync::CROSS_CHANNEL => play && !clientbound,
         crate::carry_age::CHANNEL => play && !clientbound,
         crate::custom_book::CHANNEL => play || clientbound,
+        crate::mod_download::CHANNEL => !play && clientbound,
         // Configuration both ways (the capability), play clientbound only.
         crate::viewed_levels::CHANNEL => !play || clientbound,
         _ => false,
@@ -151,6 +152,13 @@ impl<const CLIENTBOUND: bool, const PLAY: bool> PayloadCodec<CLIENTBOUND, PLAY> 
             && body != crate::custom_book::CAPABILITY
         {
             return Err(Error::new("invalid custom-book capability version"));
+        }
+        if !PLAY
+            && CLIENTBOUND
+            && channel == crate::mod_download::CHANNEL
+            && crate::mod_download::decode(body).is_none()
+        {
+            return Err(Error::new("invalid mod-download capability flag"));
         }
         if PLAY && !CLIENTBOUND && channel == crate::viewed_levels::CHANNEL {
             return Err(Error::new(format!("{channel} is clientbound only in play")));
